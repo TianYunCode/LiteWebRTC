@@ -1,0 +1,100 @@
+#include "easy_rtp.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x); exit(1); } } while (0)
+typedef struct {
+    uint8_t packet[128][1500];
+    size_t length[128];
+    unsigned count, frames;
+    uint8_t expected[8192];
+    size_t expected_size;
+} fixture;
+
+static int collect(const void *data, size_t n, void *user)
+{
+    fixture *f = user;
+    CHECK(f->count < 128 && n <= 1500);
+    memcpy(f->packet[f->count], data, n); f->length[f->count++] = n;
+    return 0;
+}
+
+static void frame(const void *data, size_t n, uint32_t ts, void *user)
+{
+    fixture *f = user;
+    CHECK(ts == 12345 || ts == 12346);
+    CHECK(n == f->expected_size && !memcmp(data, f->expected, n));
+    f->frames++;
+}
+
+static void roundtrip(ep2p_codec codec)
+{
+    fixture f = {0};
+    f.expected_size = codec <= EP2P_H265 ? 7000 : 600;
+    memset(f.expected, 0x55, f.expected_size);
+    if (codec <= EP2P_H265) {
+        memcpy(f.expected, "\0\0\0\1", 4);
+        f.expected[4] = codec == EP2P_H264 ? 0x65 : 0x26;
+        f.expected[5] = codec == EP2P_H264 ? 0x55 : 1;
+    }
+    ep2p_rtp_sender s = {codec, 123, 65530, 96, 200};
+    if (codec >= EP2P_OPUS) s.max_packet_size = 1200;
+    CHECK(ep2p_rtp_packetize(&s, 12345, f.expected, f.expected_size, collect, &f) == 0);
+    CHECK(f.count == (codec <= EP2P_H265 ? 38u : 1u));
+    ep2p_rtp_receiver *r;
+    CHECK(ep2p_rtp_receiver_create(&r, codec, 96, 8192, frame, &f) == 0);
+    for (unsigned i = 0; i < f.count; ++i) {
+        CHECK(ep2p_rtp_push(r, f.packet[i], f.length[i]) == 0);
+        CHECK(ep2p_rtp_push(r, f.packet[i], f.length[i]) == 0); /* duplicates */
+    }
+    CHECK(f.frames == 1);
+    ep2p_rtp_receiver_destroy(r);
+    CHECK(ep2p_rtp_receiver_create(&r, codec, 96, 64, frame, &f) == 0);
+    CHECK(ep2p_rtp_push(r, f.packet[0], f.length[0]) == EP2P_TOO_LARGE);
+    ep2p_rtp_receiver_destroy(r);
+    if (codec <= EP2P_H265) {
+        CHECK(ep2p_rtp_receiver_create(&r, codec, 96, 8192, frame, &f) == 0);
+        unsigned before = f.frames;
+        for (unsigned i = 0; i < f.count; ++i) if (i != 2) CHECK(ep2p_rtp_push(r, f.packet[i], f.length[i]) == 0);
+        CHECK(f.frames == before); /* drop incomplete AU */
+        f.count = 0;
+        CHECK(ep2p_rtp_packetize(&s, 12346, f.expected, f.expected_size, collect, &f) == 0);
+        for (unsigned i = 0; i < f.count; ++i) CHECK(ep2p_rtp_push(r, f.packet[i], f.length[i]) == 0);
+        CHECK(f.frames == before + 1); /* next timestamp recovers */
+        ep2p_rtp_receiver_destroy(r);
+    }
+}
+
+static void ignore_frame(const void *p, size_t n, uint32_t ts, void *u)
+{ (void)p; (void)n; (void)ts; (void)u; }
+
+static void corpus(void)
+{
+    fixture f = {0};
+    uint8_t input[512]; unsigned seed = 12345;
+    for (unsigned i = 0; i < 6000; ++i) {
+        size_t n = i % sizeof(input);
+        for (size_t j = 0; j < n; ++j) { seed = seed * 1664525 + 1013904223; input[j] = (uint8_t)(seed >> 24); }
+        if (n >= 12) { input[0] = (uint8_t)(0x80 | (input[0] & 63)); input[1] = 96; }
+        ep2p_rtp_receiver *r;
+        CHECK(ep2p_rtp_receiver_create(&r, i & 1 ? EP2P_H264 : EP2P_H265, 96, 1024, ignore_frame, &f) == 0);
+        (void)ep2p_rtp_push(r, input, n);
+        ep2p_rtp_receiver_destroy(r);
+    }
+}
+
+int main(void)
+{
+    for (ep2p_codec c = EP2P_H264; c <= EP2P_PCMU; ++c) roundtrip(c);
+    uint8_t rtcp[64];
+    CHECK(ep2p_rtcp_pli(rtcp, sizeof(rtcp), 1, 2) == 12);
+    CHECK(!memcmp(rtcp, "\x81\xce\0\2\0\0\0\1\0\0\0\2", 12));
+    ep2p_rtcp_loss loss = {65530, 3};
+    CHECK(ep2p_rtcp_nack(rtcp, sizeof(rtcp), 1, 2, &loss, 1) == 16);
+    CHECK(!memcmp(rtcp, "\x81\xcd\0\3\0\0\0\1\0\0\0\2\xff\xfa\0\3", 16));
+    CHECK(ep2p_rtcp_nack(rtcp, 12, 1, 2, &loss, 1) == EP2P_INVALID);
+    corpus();
+    puts("PASS H264/H265 FU roundtrip + Opus/G711 + wraparound + duplicate/loss recovery + bounds + RTCP vectors + malformed corpus");
+    return 0;
+}

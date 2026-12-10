@@ -1,0 +1,51 @@
+{
+  "libjuice": {
+    "repository": "https://github.com/paullouisageneau/libjuice",
+    "tag": "v1.7.6",
+    "archive": "https://codeload.github.com/paullouisageneau/libjuice/tar.gz/refs/tags/v1.7.6",
+    "sha256": "eeff67ebd5c163e219d93dc1957ec0c60bf9d9e3df5fcf4e7560fdd71d4db062",
+    "files": 45,
+    "bytes": 395904,
+    "retained_directories": [
+      "src",
+      "include"
+    ]
+  },
+  "mbedtls": {
+    "repository": "https://github.com/Mbed-TLS/mbedtls",
+    "tag": "mbedtls-3.6.8",
+    "archive": "https://codeload.github.com/Mbed-TLS/mbedtls/tar.gz/refs/tags/mbedtls-3.6.8",
+    "sha256": "245c192db137c25224b02f72c06f77144d1f2f29823648a022e20fc159b45260",
+    "files": 216,
+    "bytes": 5982113,
+    "retained_directories": [
+      "include",
+      "library"
+    ]
+  },
+  "usrsctp": {
+    "repository": "https://github.com/sctplab/usrsctp",
+    "tag": "0.9.5.0",
+    "archive": "https://codeload.github.com/sctplab/usrsctp/tar.gz/refs/tags/0.9.5.0",
+    "sha256": "260107caf318650a57a8caa593550e39bca6943e93f970c80d6c17e59d62cd92",
+    "files": 66,
+    "bytes": 2778012,
+    "retained_directories": [
+      "usrsctplib"
+    ]
+  },
+  "libsrtp": {
+    "repository": "https://github.com/cisco/libsrtp",
+    "tag": "v2.8.3",
+    "archive": "https://codeload.github.com/cisco/libsrtp/tar.gz/refs/tags/v2.8.3",
+    "sha256": "dd658603493bfca0c66acee174c9655083a267f56f69d92a9d931300eb21b059",
+    "files": 57,
+    "bytes": 632474,
+    "retained_directories": [
+      "srtp",
+      "crypto",
+      "include",
+      "cmake"
+    ]
+  }
+}

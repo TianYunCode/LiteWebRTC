@@ -1,0 +1,28 @@
+name: Linux validation
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [full, ws, data, media, sanitize]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure
+        shell: bash
+        run: |
+          args=()
+          case '${{ matrix.profile }}' in
+            ws) args+=(-DLITE_P2P=OFF);;
+            data) args+=(-DLITE_WS=OFF -DEP2P_MEDIA=OFF);;
+            media) args+=(-DLITE_WS=OFF -DEP2P_DATA_CHANNEL=OFF);;
+            sanitize) args+=(-DEP2P_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie);;
+          esac
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel "${args[@]}"
+      - run: cmake --build build -j2
+      - name: CTest and repeat
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: ctest --test-dir build --output-on-failure --repeat until-fail:5

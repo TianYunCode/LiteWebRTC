@@ -1,0 +1,125 @@
+#ifndef EP2P_INTERNAL_H
+#define EP2P_INTERNAL_H
+
+#include "easy_p2p.h"
+#include <juice/juice.h>
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/entropy.h>
+#include <mbedtls/ssl.h>
+#include <pthread.h>
+#if EP2P_MEDIA
+#include <srtp.h>
+#endif
+
+#define ICE_QUEUE 16
+#define SCTP_QUEUE 8
+#define MAX_LABEL 63
+#define WIRE_MTU 1400
+#define EP2P_PEER_CLOSE_NOTIFY 1
+
+typedef struct {
+    size_t length;
+    uint8_t bytes[EP2P_MAX_PACKET];
+} datagram;
+
+typedef struct {
+    uint16_t id;
+    unsigned state; /* 0 free, 1 pending OPEN, 2 awaiting ACK, 3 open, 4 pending ACK, 5 closing */
+    unsigned reset_flags;
+    char label[MAX_LABEL + 1];
+    ep2p_channel_config options;
+} data_channel;
+
+typedef struct ep2p_send_item {
+    struct ep2p_send_item *next;
+    size_t size;
+    uint16_t id;
+    int text;
+    uint8_t data[];
+} ep2p_send_item;
+
+struct ep2p_context {
+    ep2p_peer *peers[EP2P_MAX_PEERS];
+    mbedtls_entropy_context entropy;
+    mbedtls_ctr_drbg_context rng;
+    mbedtls_pk_context key;
+    mbedtls_x509_crt cert;
+    uint8_t fingerprint[32];
+    uint64_t timer_ms;
+    int busy;
+};
+
+struct ep2p_peer {
+    ep2p_context *context;
+    ep2p_config config;
+    juice_agent_t *ice;
+    pthread_mutex_t lock;
+    juice_state_t ice_state;
+    datagram *incoming;
+    unsigned read_index, queued;
+    int gathered, gathering;
+    ep2p_state state;
+    ep2p_stats stats;
+    uint64_t started;
+    int local_set, remote_set, offerer, client, tls_started, tls_ready;
+    int negotiated_data, negotiated_media, negotiated_audio;
+    unsigned media_order[3], media_count;
+    uint16_t remote_sctp_port;
+    uint32_t remote_message_size;
+    unsigned video_pt, audio_pt;
+    char data_mid[32], video_mid[32], audio_mid[32];
+    uint8_t remote_fingerprint[32];
+    mbedtls_ssl_context tls;
+    mbedtls_ssl_config tls_config;
+    uint64_t flight_start;
+    uint32_t flight_intermediate, flight_final;
+    datagram tls_input;
+#if EP2P_DATA_CHANNEL
+    struct socket *sctp;
+    int registered, associated;
+    uint16_t outgoing_streams;
+    data_channel channels[EP2P_MAX_CHANNELS];
+    datagram *outgoing;
+    int was_above_low;
+    uint32_t blocked_charge;
+    uint32_t send_buffer, receive_buffer, buffered;
+    ep2p_send_item *send_head, *send_tail;
+    unsigned out_index, out_count;
+    uint8_t *partial;
+    size_t partial_length;
+    uint32_t partial_ppid;
+    uint16_t partial_stream;
+    int discard_partial;
+#endif
+#if EP2P_MEDIA
+    srtp_t send_srtp, receive_srtp;
+    uint8_t srtp_keys[60];
+    int srtp_keys_ready;
+    datagram pending_media;
+    uint8_t pending_plain[WIRE_MTU];
+    size_t pending_plain_size;
+    int pending_rtcp;
+#endif
+};
+
+uint64_t ep2p_now(void);
+void ep2p_state_change(ep2p_peer *peer, ep2p_state state, int reason);
+int ep2p_wire_send(ep2p_peer *peer, const void *data, size_t length);
+int ep2p_identity_init(ep2p_context *context);
+void ep2p_identity_free(ep2p_context *context);
+int ep2p_tls_start(ep2p_peer *peer);
+int ep2p_tls_step(ep2p_peer *peer);
+int ep2p_tls_write(ep2p_peer *peer, const uint8_t *data, size_t length);
+int ep2p_sctp_init(void);
+int ep2p_sctp_finish(void);
+void ep2p_sctp_timers(uint32_t elapsed);
+int ep2p_sctp_start(ep2p_peer *peer);
+void ep2p_sctp_stop(ep2p_peer *peer);
+int ep2p_sctp_step(ep2p_peer *peer);
+void ep2p_sctp_input(ep2p_peer *peer, const uint8_t *data, size_t size);
+int ep2p_media_init(void);
+void ep2p_media_finish(void);
+int ep2p_media_start(ep2p_peer *peer);
+void ep2p_media_stop(ep2p_peer *peer);
+void ep2p_media_input(ep2p_peer *peer, datagram *packet);
+#endif

@@ -1,0 +1,3 @@
+* text=auto eol=lf
+deps/** -text -whitespace
+deps/lock.json text eol=lf whitespace

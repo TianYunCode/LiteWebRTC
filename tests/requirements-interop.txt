@@ -1,0 +1,4 @@
+# Test-only, no runtime/build dependency of the C library.
+aiortc==1.14.0
+cryptography==44.0.3
+pyOpenSSL==25.0.0
