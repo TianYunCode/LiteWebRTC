@@ -12,4 +12,6 @@
 
 体积参考：完整静态归档在 Linux x86_64 约 1.87 MiB，在 ARM/uClibc 约 1.75 MiB；WS-only 静态归档约 555 KiB。这是归档大小，并非最终固件增加量或运行内存。
 
-仍待验收：ARM 真机长稳、真实公网 STUN/TURN 和弱网、浏览器媒体互通、更多独立 WSS 服务。当前 SDP 限制为每类型一条媒体轨，尚无完整的方向与非对称编解码协商、ICE restart 或重协商。RTP 组帧器处理顺序流和丢帧，无乱序等待队列；RTCP 不自动调度 SR/RR 或重传。WSS 使用 TLS 1.2；代理、压缩、TLS 1.3 和服务端不在当前范围。详见 [架构与边界](docs/ARCHITECTURE.md)。
+新增模拟设备验收：独立对端成功解码 H.264/H.265 彩条与 Opus，临时本地 MQTT 跑通 `DeepEye_1001` 预览、呼叫接听、双向通话、媒体停流恢复及挂断。模拟器以 H.265/105 发送、H.264/104 接收、Opus/111 双向收发。P2P 集成、RTP 和模拟器媒体路径通过 ASan/UBSan/LeakSanitizer。详见 [手机手测步骤](sim/README.md)。
+
+仍待验收：实际手机 App、ARM 真机长稳、真实公网 STUN/TURN 和弱网、浏览器媒体互通、更多独立 WSS 服务。当前 SDP 限制为每类型一条媒体轨，不支持 ICE restart 或重协商。RTP 组帧器处理顺序流和丢帧，无乱序等待队列；RTCP 工具编码 Sender Report，但库不自动调度 SR/RR 或重传。WSS 使用 TLS 1.2；代理、压缩、TLS 1.3 和服务端不在当前范围。详见 [架构与边界](docs/ARCHITECTURE.md)。

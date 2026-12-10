@@ -94,6 +94,8 @@ int main(void)
     CHECK(ep2p_rtcp_nack(rtcp, sizeof(rtcp), 1, 2, &loss, 1) == 16);
     CHECK(!memcmp(rtcp, "\x81\xcd\0\3\0\0\0\1\0\0\0\2\xff\xfa\0\3", 16));
     CHECK(ep2p_rtcp_nack(rtcp, 12, 1, 2, &loss, 1) == EP2P_INVALID);
+    CHECK(ep2p_rtcp_sr(rtcp, sizeof(rtcp), 1, 2, 3, 4, 5, 6) == 28);
+    CHECK(!memcmp(rtcp, "\x80\xc8\0\6\0\0\0\1\0\0\0\2\0\0\0\3\0\0\0\4\0\0\0\5\0\0\0\6", 28));
     corpus();
     puts("PASS H264/H265 FU roundtrip + Opus/G711 + wraparound + duplicate/loss recovery + bounds + RTCP vectors + malformed corpus");
     return 0;

@@ -1,5 +1,8 @@
 /build*/
 /artifacts/
+/sim/generated/
+/sim/local.ini
+__pycache__/
 *.o
 *.a
 *.so*

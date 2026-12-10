@@ -34,6 +34,11 @@ typedef struct { uint16_t pid, blp; } ep2p_rtcp_loss;
 int ep2p_rtcp_pli(void *, size_t, uint32_t sender, uint32_t media);
 int ep2p_rtcp_nack(void *, size_t, uint32_t sender, uint32_t media,
                   const ep2p_rtcp_loss *, size_t count);
+/* Sender Report: NTP timestamp and RTP clock mapping are provided by caller.
+ * Packet/octet counts are cumulative RTP payload counters (RFC 3550). */
+int ep2p_rtcp_sr(void *, size_t, uint32_t sender, uint32_t ntp_seconds,
+                 uint32_t ntp_fraction, uint32_t rtp_timestamp,
+                 uint32_t packets, uint32_t payload_octets);
 
 #ifdef __cplusplus
 }

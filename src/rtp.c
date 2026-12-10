@@ -225,3 +225,15 @@ int ep2p_rtcp_nack(void *out, size_t capacity, uint32_t sender, uint32_t media,
     for (size_t i = 0; i < count; ++i) { put16(p + 12 + i * 4, loss[i].pid); put16(p + 14 + i * 4, loss[i].blp); }
     return (int)size;
 }
+
+int ep2p_rtcp_sr(void *out, size_t capacity, uint32_t sender, uint32_t ntp_seconds,
+                 uint32_t ntp_fraction, uint32_t rtp_timestamp,
+                 uint32_t packets, uint32_t payload_octets)
+{
+    if (!out || capacity < 28) return EP2P_INVALID;
+    uint8_t *p = out;
+    p[0] = 0x80; p[1] = 200; put16(p + 2, 6);
+    put32(p + 4, sender); put32(p + 8, ntp_seconds); put32(p + 12, ntp_fraction);
+    put32(p + 16, rtp_timestamp); put32(p + 20, packets); put32(p + 24, payload_octets);
+    return 28;
+}

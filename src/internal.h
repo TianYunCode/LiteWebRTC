@@ -67,7 +67,10 @@ struct ep2p_peer {
     uint16_t remote_sctp_port;
     uint32_t remote_message_size;
     unsigned video_pt, audio_pt;
+    unsigned video_receive_pt;
+    ep2p_direction video_direction, audio_direction;
     char data_mid[32], video_mid[32], audio_mid[32];
+    char bundle[128];
     uint8_t remote_fingerprint[32];
     mbedtls_ssl_context tls;
     mbedtls_ssl_config tls_config;

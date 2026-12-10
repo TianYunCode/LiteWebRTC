@@ -68,7 +68,10 @@ static int is_rtcp(const uint8_t *bytes)
 int ep2p_send_packet(ep2p_peer *p, int rtcp, const void *data, size_t size)
 {
     const uint8_t *bytes = data;
-    if (!p || !data || size < (rtcp ? 8u : 12u) || size > (size_t)p->config.mtu - SRTP_MAX_TRAILER_LEN - 4 ||
+    /* The only configured profile uses a 10-byte tag, no MKI or EKT.
+       SRTCP additionally appends a 4-byte index. Reserve libSRTP's maximum
+       in the scratch array, not in the on-wire MTU budget. */
+    if (!p || !data || size < (rtcp ? 8u : 12u) || size > (size_t)p->config.mtu - (rtcp ? 14u : 10u) ||
         bytes[0] >> 6 != 2 || is_rtcp(bytes) != !!rtcp)
         return EP2P_INVALID;
     if (p->state != EP2P_CONNECTED || !p->send_srtp)
@@ -84,7 +87,7 @@ int ep2p_send_packet(ep2p_peer *p, int rtcp, const void *data, size_t size)
             p->pending_media.length = p->pending_plain_size = 0;
         return pending_rc;
     }
-    uint32_t buffer[EP2P_MAX_PACKET / sizeof(uint32_t)];
+    uint32_t buffer[(EP2P_MAX_PACKET + SRTP_MAX_TRAILER_LEN + 7) / sizeof(uint32_t)];
     memcpy(buffer, data, size);
     int length = (int)size;
     srtp_err_status_t rc = rtcp ? srtp_protect_rtcp(p->send_srtp, buffer, &length)

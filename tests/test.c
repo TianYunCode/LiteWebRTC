@@ -377,6 +377,58 @@ static void codec_matrix(ep2p_context *ctx)
     }
     puts("PASS SDP H264/H265 + Opus/PCMA/PCMU + audio-only");
 }
+
+static void asymmetric_video(ep2p_context *ctx)
+{
+    result left = {0}, right = {0};
+    ep2p_peer *app = NULL, *device = NULL;
+    ep2p_config c; ep2p_config_init(&c);
+    c.bind_address = "127.0.0.1";
+    c.media = c.video_asymmetric = 1;
+    c.video_codec = EP2P_H264; c.video_receive_codec = EP2P_H265;
+    c.user = &left; c.on_packet = packet;
+    CHECK(ep2p_peer_create(ctx, &app, &c) == 0);
+    c.video_codec = EP2P_H265; c.video_receive_codec = EP2P_H264;
+    c.user = &right;
+    CHECK(ep2p_peer_create(ctx, &device, &c) == 0);
+    gathered(ctx, app, device);
+    char offer[EP2P_MAX_SDP], answer[EP2P_MAX_SDP], changed[EP2P_MAX_SDP];
+    CHECK(ep2p_get_local_description(app, EP2P_OFFER, offer, sizeof(offer)) == 0);
+    char *line = strstr(offer, "m=video "); CHECK(line);
+    size_t at = (size_t)(line - offer);
+    memcpy(changed, offer, at); changed[at] = 0;
+    CHECK(strlen(offer) + 80 < sizeof(changed));
+    /* Secondary application m-line may advertise distinct ICE credentials.
+       The answer's BUNDLE tag selects the video m-line. */
+    if (EP2P_DATA_CHANNEL) {
+        char *group = strstr(changed, "a=group:BUNDLE data video"); CHECK(group);
+        memcpy(group + 15, "video data", 10);
+    }
+    strcpy(changed + at, line);
+    if (EP2P_DATA_CHANNEL) {
+        char *section = strstr(changed, "m=application"); CHECK(section && section < changed + at);
+        char *cred = strstr(section, "a=ice-ufrag:"); CHECK(cred && cred < changed + at);
+        cred[12] = cred[12] == 'A' ? 'B' : 'A';
+    }
+    CHECK(ep2p_set_remote_description(device, EP2P_OFFER, changed) == 0);
+    CHECK(ep2p_get_local_description(device, EP2P_ANSWER, answer, sizeof(answer)) == 0);
+    CHECK(strstr(answer, "a=rtpmap:97 H265/90000") && strstr(answer, "a=rtpmap:96 H264/90000"));
+    CHECK(ep2p_set_remote_description(app, EP2P_ANSWER, answer) == 0);
+    connected(ctx, app, device);
+    CHECK(ep2p_get_local_description(device, EP2P_ANSWER, answer, sizeof(answer)) == 0);
+    ep2p_media_info info;
+    CHECK(ep2p_get_media_info(device, &info) == 0);
+    CHECK(info.video_direction == EP2P_SENDRECV && info.video_payload_type == 97 && info.video_receive_payload_type == 96);
+    uint8_t rtp[16] = {0x80, 96, 0, 1, 0, 0, 0, 1, 0, 0, 0, 7, 't','e','s','t'};
+    CHECK(ep2p_send_packet(app, 0, rtp, sizeof(rtp)) == 0);
+    rtp[1] = 97;
+    CHECK(ep2p_send_packet(device, 0, rtp, sizeof(rtp)) == 0);
+    uint64_t deadline = ep2p_now() + 1500;
+    while ((!left.packets || !right.packets) && ep2p_now() < deadline) CHECK(ep2p_poll(ctx, 2) == 0);
+    CHECK(left.packets == 1 && right.packets == 1);
+    cleanup(ctx, app, device);
+    puts("PASS asymmetric H264/H265 payloads, reordered BUNDLE tag and secondary ICE credentials");
+}
 #endif
 
 int main(void)
@@ -391,6 +443,7 @@ int main(void)
 #endif
 #if EP2P_MEDIA
     codec_matrix(ctx);
+    asymmetric_video(ctx);
 #endif
     transport(ctx);
     authentication(ctx);

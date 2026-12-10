@@ -22,6 +22,7 @@ enum { EP2P_OK=0, EP2P_INVALID=-1, EP2P_SYSTEM=-2, EP2P_AGAIN=-3,
        EP2P_NOMEM=-8, EP2P_DISABLED=-9, EP2P_TOO_LARGE=-10 };
 typedef enum { EP2P_OFFER, EP2P_ANSWER } ep2p_description_type;
 typedef enum { EP2P_H264, EP2P_H265, EP2P_OPUS, EP2P_PCMA, EP2P_PCMU } ep2p_codec;
+typedef enum { EP2P_INACTIVE=0, EP2P_SEND=1, EP2P_RECEIVE=2, EP2P_SENDRECV=3 } ep2p_direction;
 typedef struct {
     const char *host;
     uint16_t port;
@@ -46,6 +47,10 @@ typedef struct {
     int audio;                 /* audio RTP/RTCP; default 0 */
     ep2p_codec video_codec;     /* H264 (default) or H265 */
     ep2p_codec audio_codec;     /* OPUS (default), PCMA or PCMU */
+    int video_asymmetric;      /* use independent receive codec */
+    ep2p_codec video_receive_codec;
+    ep2p_direction video_direction, audio_direction;
+    uint32_t video_ssrc, audio_ssrc; /* optional local source declarations */
     void (*on_state)(ep2p_peer *,ep2p_state,int,void *);
     void (*on_channel)(ep2p_peer *,uint16_t,const char *,void *);
     void (*on_message)(ep2p_peer *,uint16_t,int,const void *,size_t,void *);
@@ -70,6 +75,9 @@ typedef struct {
     int video, audio;
     ep2p_codec video_codec, audio_codec;
     uint8_t video_payload_type, audio_payload_type;
+    ep2p_direction video_direction, audio_direction;
+    ep2p_codec video_receive_codec;
+    uint8_t video_receive_payload_type;
 } ep2p_media_info;
 typedef struct {
     uint32_t max_send_message_size, max_receive_message_size;
@@ -100,6 +108,7 @@ int ep2p_channel_close(ep2p_peer *,uint16_t);
 
 /* Full non-trickle SDP or trickle candidates over YOUR authenticated signaling.
  * Gather once. Poll, then wait for gathering_done before exporting full SDP.
+ * An emitted answer can be refreshed to enumerate additional ICE candidates.
  * Export offer -> set answer. Set offer -> export answer. No renegotiation yet.
  * Remote SHA-256 certificate fingerprint is mandatory and checked before SCTP
  * or media is enabled. The signaling service must authenticate peer identity. */

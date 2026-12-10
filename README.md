@@ -85,6 +85,7 @@ WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PE
 | `ep2p_echo offer/answer` | 两端复制 SDP，可靠 DataChannel 互通 |
 | `data_bulk [块数]` | 同进程两 peer、有界发送队列、逐块内容校验；默认 2 MiB |
 | `rtp_roundtrip` | H265 Annex-B 分片到 RTP，再组帧 |
+| [`deep_eye_sim`](sim/README.md) | 同号模拟设备、合成媒体、预览/通话、每秒统计；可接测试 MQTT |
 | `lite_combined` | 合并归档同时初始化 P2P/WS |
 | `modules/ws/ews_echo URL [文本|-] [CA|-]` | WS/WSS、自定义头、接收和关闭示例 |
 | `tests/interop.py` | 独立 aiortc DataChannel offer/answer、32 KiB 互通；测试环境使用 requirements 文件 |

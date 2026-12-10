@@ -1,0 +1,2 @@
+# Test harness only. Not linked into liblitewebrtc.a.
+paho-mqtt==2.1.0

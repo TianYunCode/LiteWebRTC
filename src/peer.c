@@ -127,6 +127,7 @@ void ep2p_config_init(ep2p_config *config)
         config->data_channels = EP2P_DATA_CHANNEL;
         config->media = !EP2P_DATA_CHANNEL && EP2P_MEDIA;
         config->audio_codec = EP2P_OPUS;
+        config->video_direction = config->audio_direction = EP2P_SENDRECV;
         config->connect_timeout_ms = 30000;
         config->max_message_size = 32768;
         config->sctp_send_buffer = config->sctp_recv_buffer = 65536;
@@ -146,6 +147,8 @@ int ep2p_peer_create(ep2p_context *ctx, ep2p_peer **out, const ep2p_config *conf
         (!config->data_channels && !config->media && !config->audio) ||
         (config->port_end && config->port_end < config->port_begin) ||
         (config->video_codec != EP2P_H264 && config->video_codec != EP2P_H265) ||
+        (config->video_asymmetric && config->video_receive_codec != EP2P_H264 && config->video_receive_codec != EP2P_H265) ||
+        (unsigned)config->video_direction > EP2P_SENDRECV || (unsigned)config->audio_direction > EP2P_SENDRECV ||
         (config->audio_codec != EP2P_OPUS && config->audio_codec != EP2P_PCMA && config->audio_codec != EP2P_PCMU))
         return EP2P_INVALID;
     if (ctx->busy)
@@ -302,7 +305,10 @@ int ep2p_get_media_info(const ep2p_peer *p, ep2p_media_info *info)
     if (!p->remote_set)
         return EP2P_STATE;
     *info = (ep2p_media_info){p->negotiated_media, p->negotiated_audio,
-        p->config.video_codec, p->config.audio_codec, (uint8_t)p->video_pt, (uint8_t)p->audio_pt};
+        p->config.video_codec, p->config.audio_codec, (uint8_t)p->video_pt, (uint8_t)p->audio_pt,
+        p->video_direction, p->audio_direction,
+        p->config.video_asymmetric ? p->config.video_receive_codec : p->config.video_codec,
+        (uint8_t)p->video_receive_pt};
     return 0;
 }
 
