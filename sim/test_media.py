@@ -4,6 +4,7 @@ import asyncio
 import configparser
 import importlib.util
 import json
+import hashlib
 import os
 import queue
 import socket
@@ -67,6 +68,8 @@ async def exercise(binary, mode, codec="h264", mqtt_port=None):
     shim.log = lambda *args: logs.append(" ".join(map(str, args)))
     peer = RTCPeerConnection(RTCConfiguration(iceServers=[], bundlePolicy=RTCBundlePolicy.MAX_BUNDLE))
     counts = {"video": 0, "audio": 0}
+    video_pixels = set()
+    video_timestamps = set()
     tasks = []
     received = []
     being_closed = asyncio.Event()
@@ -98,6 +101,14 @@ async def exercise(binary, mode, codec="h264", mqtt_port=None):
                 frame = await track.recv()
                 if track.kind == "video":
                     assert frame.width == 320 and frame.height == 240
+                    # Hash visible RGB rows only; decoder padding is not picture content.
+                    rgb = frame.reformat(format="rgb24")
+                    plane = rgb.planes[0]
+                    pixels = bytes(plane)
+                    video_pixels.add(hashlib.sha256(b"".join(
+                        pixels[i * plane.line_size:i * plane.line_size + rgb.width * 3]
+                        for i in range(rgb.height))).digest())
+                    video_timestamps.add(frame.pts)
                 else:
                     assert frame.samples > 0
                 counts[track.kind] += 1
@@ -176,6 +187,9 @@ async def exercise(binary, mode, codec="h264", mqtt_port=None):
 
     try:
         while time.monotonic() < deadline:
+            for task in tasks:
+                if task.done() and not task.cancelled() and task.exception():
+                    raise task.exception()
             if app_mqtt is None:
                 shim.drain()
             else:
@@ -227,6 +241,7 @@ async def exercise(binary, mode, codec="h264", mqtt_port=None):
             await asyncio.sleep(0.005)
         assert answer and opened.is_set(), logs
         assert counts["video"] >= 10 and counts["audio"] >= 20, (counts, logs)
+        assert len(video_pixels) >= 8 and len(video_timestamps) >= 8, ("static/repeated video", counts, len(video_pixels), logs)
         assert any(r.get("action") == "real_video_on" and r.get("code") == 200 for r in received), received
         assert any(r.get("action") == "real_audio_on" and r.get("code") == 200 for r in received), received
         if mode == "call":
@@ -251,7 +266,7 @@ async def exercise(binary, mode, codec="h264", mqtt_port=None):
         await until(being_closed.is_set, 2)
         await until(lambda: any("native peer stopped status=0" in s for s in logs), 4)
         print("PASS simulator", "MQTT" if app_mqtt else "in-process signaling", mode, codec,
-              "decoded", counts, "stats", [s for s in logs if "STATS" in s][-1], flush=True)
+              "decoded", counts, "distinct_video_frames", len(video_pixels), "stats", [s for s in logs if "STATS" in s][-1], flush=True)
     except Exception:
         print("\n".join(logs), file=sys.stderr)
         raise

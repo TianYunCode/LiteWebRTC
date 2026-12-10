@@ -58,7 +58,7 @@ build-sim/venv/bin/python sim/run_device.py \
 
 ## 验收边界
 
-本地测试证明上述配置下的 ICE/DTLS/SRTP/SCTP、SDP 和媒体链路可以工作；真实手机 App、公网 TURN 和弱网仍需验收。默认视频为 H.265，320×240、10 fps，每帧 IDR；声音为 440 Hz 测试音，每个 Opus 包 20 ms。FFmpeg 只用于生成测试素材，模拟器本身不链接编码库。
+本地测试证明上述配置下的 ICE/DTLS/SRTP/SCTP、SDP 和媒体链路可以工作；真实手机 App、公网 TURN 和弱网仍需验收。默认视频为 H.265，320×240、10 fps，30 个不同图像的 IDR 帧组成 3 秒循环；声音为 440 Hz 测试音，每个 Opus 包 20 ms。自动测试同时检查解码图像哈希与时间戳变化，防止“只不断收到同一张图”被误报为动态视频通过。FFmpeg/ffprobe 只用于生成测试素材，模拟器本身不链接编码库。
 
 手动启动后先确认日志显示 `MQTT connected as DeepEye_1001`，再从 App 打开此设备。来电自动接受；预览和通话结束后均应回到等待下一会话。测试完成后用 `Ctrl-C` 退出，再恢复真机联网。
 

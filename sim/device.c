@@ -31,7 +31,7 @@ typedef struct {
     uint8_t retry[EP2P_MAX_PACKET];
     size_t retry_size;
     int retry_video;
-    unsigned tone, rtcp;
+    unsigned tone, rtcp, video_index;
     int video_on, audio_on, ready, done, failed;
     const char *id;
 } sim;
@@ -191,8 +191,10 @@ static void tick(sim *s, uint64_t now)
     }
     if (s->video_on && (s->media.video_direction & EP2P_SEND) && now >= s->next_video) {
         s->next_video = now + 100;
-        const uint8_t *data = s->video.codec == EP2P_H265 ? sim_h265 : sim_h264;
-        size_t size = s->video.codec == EP2P_H265 ? sizeof(sim_h265) : sizeof(sim_h264);
+        unsigned index = s->video_index++ % (sizeof(sim_h265_frames) / sizeof(sim_h265_frames[0]));
+        const uint8_t *data = s->video.codec == EP2P_H265 ?
+            sim_h265_data + sim_h265_frames[index].offset : sim_h264_data + sim_h264_frames[index].offset;
+        size_t size = s->video.codec == EP2P_H265 ? sim_h265_frames[index].size : sim_h264_frames[index].size;
         output out = {s, &s->tx_video};
         int rc = ep2p_rtp_packetize(&s->video, s->video_ts, data, size, emit, &out);
         s->video_clock_ms = now;
