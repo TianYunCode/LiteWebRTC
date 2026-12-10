@@ -88,6 +88,7 @@ WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PE
 | [`deep_eye_sim`](sim/README.md) | 同号模拟设备、合成媒体、预览/通话、每秒统计；可接测试 MQTT |
 | `lite_combined` | 合并归档同时初始化 P2P/WS |
 | `modules/ws/ews_echo URL [文本|-] [CA|-]` | WS/WSS、自定义头、接收和关闭示例 |
+| [`ews_ai_voice_probe` / `sim/ai_voice_test.py`](sim/AI_VOICE.md) | C WS/WSS 传输、合成语音、逐秒接收量、打印文本、取消后重说；本地回归和显式真实后端测试 |
 | `tests/interop.py` | 独立 aiortc DataChannel offer/answer、32 KiB 互通；测试环境使用 requirements 文件 |
 | `modules/ws/tests/protocol.py` | 原始 socket/ssl 测试服务：分片、控制帧、畸形帧、证书拒绝、超时 |
 | `ews_unit` / `rtp_tests` | 坏输入语料、边界向量、媒体丢包恢复 |

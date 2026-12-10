@@ -46,6 +46,7 @@ int ews_tls_create(ews *w, const char *ca_file)
     }
     if (!rc) rc = mbedtls_ssl_set_hostname(&w->tls, w->host);
     if (!rc) mbedtls_ssl_set_bio(&w->tls, w, send_bio, recv_bio, NULL);
+    if (rc) w->stats.tls_error = rc;
     return rc ? EWS_TLS : 0;
 }
 
@@ -63,6 +64,10 @@ int ews_tls_step(ews *w)
     int rc = mbedtls_ssl_handshake(&w->tls);
     w->tls_read_wait = rc == MBEDTLS_ERR_SSL_WANT_READ;
     w->tls_write_wait = rc == MBEDTLS_ERR_SSL_WANT_WRITE;
+    if (rc && !w->tls_read_wait && !w->tls_write_wait) {
+        w->stats.tls_error = rc;
+        w->stats.tls_verify_flags = mbedtls_ssl_get_verify_result(&w->tls);
+    }
     return !rc ? 0 : w->tls_read_wait || w->tls_write_wait ? EWS_AGAIN : EWS_TLS;
 }
 

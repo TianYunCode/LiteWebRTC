@@ -250,6 +250,37 @@ def main():
         case("WSS trusted CA + hostname", echo, tls=context, ca=cert, host="localhost", text="hello")
         case("WSS rejects hostname mismatch", lambda conn: None, tls=context, ca=cert, error=9)
         case("WSS rejects untrusted certificate", lambda conn: None, tls=context, host="localhost", error=9)
+        names = []
+        def select_sni(sock, name, original):
+            names.append(name)
+            if name != "localhost":
+                return ssl.ALERT_DESCRIPTION_UNRECOGNIZED_NAME
+        context.set_servername_callback(select_sni)
+        case("WSS sends SNI before Upgrade", echo, tls=context, ca=cert, host="localhost", text="hello")
+        assert names == ["localhost"], names
+
+        # Public WSS chains commonly use SHA-384-signed intermediates even when
+        # the leaf is P256/SHA256. A self-signed leaf alone cannot test that.
+        ca_key, ca_cert = path / "ca.key", path / "ca.pem"
+        request = path / "leaf.csr"
+        extensions = path / "leaf.ext"
+        extensions.write_text("subjectAltName=DNS:localhost\nbasicConstraints=critical,CA:FALSE\n"
+                              "keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n")
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-384",
+                        "-sha384", "-nodes", "-keyout", str(ca_key), "-out", str(ca_cert),
+                        "-days", "1", "-subj", "/CN=Lite test root", "-addext", "basicConstraints=critical,CA:TRUE",
+                        "-addext", "keyUsage=critical,keyCertSign,cRLSign"], check=True, capture_output=True)
+        subprocess.run(["openssl", "req", "-new", "-key", str(key), "-out", str(request),
+                        "-subj", "/CN=localhost"], check=True, capture_output=True)
+        signed = path / "signed.pem"
+        subprocess.run(["openssl", "x509", "-req", "-in", str(request), "-CA", str(ca_cert),
+                        "-CAkey", str(ca_key), "-CAcreateserial", "-sha384", "-days", "1", "-out", str(signed),
+                        "-extfile", str(extensions)], check=True, capture_output=True)
+        chain_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        chain_context.minimum_version = chain_context.maximum_version = ssl.TLSVersion.TLSv1_2
+        chain_context.load_cert_chain(signed, key)
+        chain_context.set_servername_callback(select_sni)
+        case("WSS SHA384-signed certificate chain", echo, tls=chain_context, ca=ca_cert, host="localhost", text="hello")
     print(f"PASS {COUNT} independent protocol scenarios")
 
 

@@ -54,6 +54,8 @@ typedef struct {
     uint64_t protocol_errors, send_backpressure;
     uint32_t queued_bytes, max_message_size, max_send_message_size;
     uint16_t peer_close_code;          /* 1005 = empty Close, 1006 = no Close received */
+    int tls_error;                     /* underlying mbedTLS code, never headers */
+    uint32_t tls_verify_flags;
 } ews_stats;
 
 void ews_config_init(ews_config *config);
