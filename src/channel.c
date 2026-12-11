@@ -412,7 +412,7 @@ int litewebrtc_sctp_step(litewebrtc_p2p_peer *p)
         if (c && (c->state == 3 || (c->state == 5 && !(c->reset_flags & 4)))) {
             uint32_t ppid = m->text ? (m->size ? 51 : 56) : (m->size ? 53 : 57);
             int rc = send_data(p, m->id, ppid, &c->options, m->data, m->size ? m->size : 1);
-            if (rc == LITEWEBRTC_P2P_AGAIN) break;
+            if (rc == LITEWEBRTC_P2P_AGAIN) { DIAG(p, ++p->diagnostics.send_backpressure); break; }
             if (rc) return rc;
         }
         p->send_head = m->next;
@@ -442,6 +442,7 @@ int litewebrtc_sctp_step(litewebrtc_p2p_peer *p)
 
 int litewebrtc_p2p_channel_open(litewebrtc_p2p_peer *p, const char *label, const litewebrtc_p2p_channel_config *config, uint16_t *out)
 {
+    if (p && litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (!p || !label || !config || !out || strnlen(label, MAX_LABEL + 1) > MAX_LABEL ||
         config->max_retransmits < -1 || config->max_retransmits > 65535 ||
         config->max_lifetime_ms < -1 ||
@@ -467,6 +468,7 @@ int litewebrtc_p2p_channel_open(litewebrtc_p2p_peer *p, const char *label, const
 
 int litewebrtc_p2p_channel_send(litewebrtc_p2p_peer *p, uint16_t id, int text, const void *data, size_t size)
 {
+    if (p && litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (!p || (!data && size) || (text != 0 && text != 1))
         return LITEWEBRTC_P2P_INVALID;
     data_channel *channel = find_channel(p, id);
@@ -503,6 +505,7 @@ int litewebrtc_p2p_get_data_info(litewebrtc_p2p_peer *p, litewebrtc_p2p_data_inf
 
 int litewebrtc_p2p_set_buffered_low_threshold(litewebrtc_p2p_peer *p, uint32_t value)
 {
+    if (p && litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (!p || value >= p->config.sctp_send_buffer) return LITEWEBRTC_P2P_INVALID;
     if (!p->config.data_channels) return LITEWEBRTC_P2P_DISABLED;
     p->config.buffered_low_threshold = value;
@@ -512,6 +515,7 @@ int litewebrtc_p2p_set_buffered_low_threshold(litewebrtc_p2p_peer *p, uint32_t v
 
 int litewebrtc_p2p_channel_close(litewebrtc_p2p_peer *p, uint16_t id)
 {
+    if (p && litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (!p) return LITEWEBRTC_P2P_INVALID;
     data_channel *c = find_channel(p, id);
     if (p->state != LITEWEBRTC_P2P_CONNECTED || !c || c->state != 3) return LITEWEBRTC_P2P_STATE;

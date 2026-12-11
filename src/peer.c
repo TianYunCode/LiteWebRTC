@@ -18,6 +18,10 @@ void litewebrtc_p2p_state_change(litewebrtc_p2p_peer *p, litewebrtc_p2p_state st
 {
     if (state == p->state)
         return;
+#if LITEWEBRTC_HAS_DIAGNOSTICS
+    DIAG(p, ++p->diagnostics.state_changes);
+    if (state == LITEWEBRTC_P2P_CONNECTED) DIAG(p, p->connected_at = litewebrtc_p2p_now());
+#endif
     p->state = state;
     if (p->config.on_state)
         p->config.on_state(p, state, reason, p->config.user);
@@ -53,6 +57,10 @@ static void ice_receive(juice_agent_t *agent, const char *data, size_t size, voi
         packet->length = size;
         memcpy(packet->bytes, data, size);
         p->queued++;
+#if LITEWEBRTC_HAS_DIAGNOSTICS
+        if (p->queued > p->diagnostics.incoming_high_water_packets)
+            p->diagnostics.incoming_high_water_packets = p->queued;
+#endif
     } else {
         p->stats.queue_drops++;
     }
@@ -61,6 +69,14 @@ static void ice_receive(juice_agent_t *agent, const char *data, size_t size, voi
 
 int litewebrtc_p2p_wire_send(litewebrtc_p2p_peer *p, const void *data, size_t size)
 {
+#if LITEWEBRTC_HAS_DATAGRAM_ADMISSION
+    int admit = litewebrtc_admission_send(p, data, size);
+    if (admit == LITEWEBRTC_P2P_AGAIN) { DIAG(p, ++p->diagnostics.send_backpressure); return admit; }
+    if (admit) {
+        DIAG(p, ++p->diagnostics.send_errors);
+        return admit;
+    }
+#endif
     int rc = juice_send(p->ice, data, size);
     if (!rc) {
         pthread_mutex_lock(&p->lock);
@@ -69,7 +85,13 @@ int litewebrtc_p2p_wire_send(litewebrtc_p2p_peer *p, const void *data, size_t si
         pthread_mutex_unlock(&p->lock);
         return 0;
     }
-    return rc == JUICE_ERR_AGAIN ? LITEWEBRTC_P2P_AGAIN : LITEWEBRTC_P2P_SYSTEM;
+    if (rc == JUICE_ERR_AGAIN) {
+        DIAG(p, ++p->diagnostics.send_backpressure);
+        return LITEWEBRTC_P2P_AGAIN;
+    }
+    DIAG(p, ++p->diagnostics.send_errors);
+    DIAG_ERROR(p, LITEWEBRTC_STAGE_ICE, rc);
+    return LITEWEBRTC_P2P_SYSTEM;
 }
 
 int litewebrtc_p2p_context_create(litewebrtc_p2p_context **out)
@@ -171,18 +193,19 @@ int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer 
         ++index;
     if (index == LITEWEBRTC_P2P_MAX_PEERS)
         return LITEWEBRTC_P2P_AGAIN;
+    int reserve_rc = litewebrtc_admission_register(index);
+    if (reserve_rc) return reserve_rc;
 
     juice_turn_server_t turns[2];
     for (unsigned i = 0; i < config->turn_count; ++i) {
         const litewebrtc_p2p_turn_server *turn = &config->turn[i];
         if (!turn->host || !turn->username || !turn->password)
-            return LITEWEBRTC_P2P_INVALID;
+            { litewebrtc_admission_unregister(index); return LITEWEBRTC_P2P_INVALID; }
         turns[i] = (juice_turn_server_t){turn->host, turn->username, turn->password, turn->port};
     }
 
     litewebrtc_p2p_peer *p = calloc(1, sizeof(*p));
-    if (!p)
-        return LITEWEBRTC_P2P_NOMEM;
+    if (!p) { litewebrtc_admission_unregister(index); return LITEWEBRTC_P2P_NOMEM; }
     p->context = ctx;
     p->config = *config;
     p->video_codec = config->video_codec;
@@ -191,13 +214,13 @@ int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer 
     p->incoming = calloc(config->incoming_queue_packets, sizeof(datagram));
 #if LITEWEBRTC_DATA_CHANNEL
     p->outgoing = calloc(config->outgoing_queue_packets, sizeof(datagram));
-    if (!p->outgoing) { free(p->incoming); free(p); return LITEWEBRTC_P2P_NOMEM; }
+    if (!p->outgoing) { free(p->incoming); free(p); litewebrtc_admission_unregister(index); return LITEWEBRTC_P2P_NOMEM; }
 #endif
     if (!p->incoming) {
 #if LITEWEBRTC_DATA_CHANNEL
         free(p->outgoing);
 #endif
-        free(p); return LITEWEBRTC_P2P_NOMEM;
+        free(p); litewebrtc_admission_unregister(index); return LITEWEBRTC_P2P_NOMEM;
     }
     p->config.connect_timeout_ms = config->connect_timeout_ms ? config->connect_timeout_ms : 30000;
     if (pthread_mutex_init(&p->lock, NULL)) {
@@ -206,6 +229,7 @@ int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer 
         free(p->outgoing);
 #endif
         free(p);
+        litewebrtc_admission_unregister(index);
         return LITEWEBRTC_P2P_SYSTEM;
     }
     mbedtls_ssl_init(&p->tls);
@@ -228,7 +252,20 @@ int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer 
         free(p->outgoing);
 #endif
         free(p);
+        litewebrtc_admission_unregister(index);
         return LITEWEBRTC_P2P_SYSTEM;
+    }
+    int admission_rc = litewebrtc_admission_attach(index, p);
+    if (admission_rc) {
+        juice_destroy(p->ice);
+        pthread_mutex_destroy(&p->lock);
+        free(p->incoming);
+#if LITEWEBRTC_DATA_CHANNEL
+        free(p->outgoing);
+#endif
+        free(p);
+        litewebrtc_admission_unregister(index);
+        return admission_rc;
     }
     ctx->peers[index] = p;
     *out = p;
@@ -256,11 +293,15 @@ int litewebrtc_p2p_peer_destroy(litewebrtc_p2p_peer *p)
         return LITEWEBRTC_P2P_INVALID;
     if (p->context->busy)
         return LITEWEBRTC_P2P_STATE;
+    if (litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
+    unsigned slot = 0;
+    while (slot < LITEWEBRTC_P2P_MAX_PEERS && p->context->peers[slot] != p) ++slot;
+    stop(p); /* juice_destroy joins resolver/receive threads before queue release */
     for (unsigned i = 0; i < LITEWEBRTC_P2P_MAX_PEERS; ++i) {
         if (p->context->peers[i] == p)
             p->context->peers[i] = NULL;
     }
-    stop(p);
+    if (slot < LITEWEBRTC_P2P_MAX_PEERS) litewebrtc_admission_unregister(slot);
     pthread_mutex_destroy(&p->lock);
     free(p->incoming);
 #if LITEWEBRTC_DATA_CHANNEL
@@ -274,6 +315,7 @@ int litewebrtc_p2p_close(litewebrtc_p2p_peer *p)
 {
     if (!p)
         return LITEWEBRTC_P2P_INVALID;
+    if (litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (p->context->busy)
         return LITEWEBRTC_P2P_STATE;
     p->context->busy = 1;
@@ -325,10 +367,29 @@ int litewebrtc_p2p_get_config(const litewebrtc_p2p_peer *p, litewebrtc_p2p_confi
     return 0;
 }
 
+int litewebrtc_p2p_set_datagram_admission(litewebrtc_p2p_peer *p, const litewebrtc_p2p_datagram_admission *a)
+{
+    if (!p) return LITEWEBRTC_P2P_INVALID;
+    if (p->context->busy) return LITEWEBRTC_P2P_STATE;
+    if (litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
+    unsigned slot = 0;
+    while (slot < LITEWEBRTC_P2P_MAX_PEERS && p->context->peers[slot] != p) ++slot;
+    return slot == LITEWEBRTC_P2P_MAX_PEERS ? LITEWEBRTC_P2P_STATE : litewebrtc_admission_set(slot, p, a);
+}
+int litewebrtc_p2p_get_datagram_admission(const litewebrtc_p2p_peer *p, litewebrtc_p2p_datagram_admission *a)
+{
+    if (!p || !a) return LITEWEBRTC_P2P_INVALID;
+    if (litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
+    unsigned slot = 0;
+    while (slot < LITEWEBRTC_P2P_MAX_PEERS && p->context->peers[slot] != p) ++slot;
+    return slot == LITEWEBRTC_P2P_MAX_PEERS ? LITEWEBRTC_P2P_STATE : litewebrtc_admission_get(slot, p, a);
+}
+
 int litewebrtc_p2p_gather(litewebrtc_p2p_peer *p)
 {
     if (!p)
         return LITEWEBRTC_P2P_INVALID;
+    if (litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (p->context->busy || !p->ice || p->gathering)
         return LITEWEBRTC_P2P_STATE;
     if (juice_gather_candidates(p->ice))
@@ -352,6 +413,7 @@ int litewebrtc_p2p_add_remote_candidate(litewebrtc_p2p_peer *p, const char *cand
     if (!p || !candidate || strnlen(candidate, JUICE_MAX_CANDIDATE_SDP_STRING_LEN) >=
                               JUICE_MAX_CANDIDATE_SDP_STRING_LEN || strpbrk(candidate, "\r\n"))
         return LITEWEBRTC_P2P_INVALID;
+    if (litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (p->context->busy || !p->ice || !p->remote_set)
         return LITEWEBRTC_P2P_STATE;
     int rc = juice_add_remote_candidate(p->ice, candidate);
@@ -362,6 +424,7 @@ int litewebrtc_p2p_remote_gathering_done(litewebrtc_p2p_peer *p)
 {
     if (!p)
         return LITEWEBRTC_P2P_INVALID;
+    if (litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (p->context->busy || !p->ice || !p->remote_set)
         return LITEWEBRTC_P2P_STATE;
     return juice_set_remote_gathering_done(p->ice) ? LITEWEBRTC_P2P_SYSTEM : 0;
@@ -391,16 +454,25 @@ static int step(litewebrtc_p2p_peer *p, uint64_t now)
         return 0;
     if (p->state == LITEWEBRTC_P2P_NEW)
         litewebrtc_p2p_state_change(p, LITEWEBRTC_P2P_CONNECTING, 0);
-    if (ice == JUICE_STATE_FAILED || (p->state == LITEWEBRTC_P2P_CONNECTED && ice == JUICE_STATE_DISCONNECTED))
+    /* libjuice owns ICE consent checks and terminal disconnect expiry. Permit
+     * transient DISCONNECTED state to recover; add no second keepalive timer. */
+    if (ice == JUICE_STATE_FAILED) {
+        DIAG_ERROR(p, LITEWEBRTC_STAGE_ICE, LITEWEBRTC_P2P_SYSTEM);
         return LITEWEBRTC_P2P_SYSTEM;
-    if (p->state == LITEWEBRTC_P2P_CONNECTING && now - p->started >= p->config.connect_timeout_ms)
+    }
+    if (p->state == LITEWEBRTC_P2P_CONNECTING && now - p->started >= p->config.connect_timeout_ms) {
+        DIAG_ERROR(p, !p->tls_started ? LITEWEBRTC_STAGE_ICE :
+            p->tls_ready && p->negotiated_data ? LITEWEBRTC_STAGE_SCTP : LITEWEBRTC_STAGE_DTLS, LITEWEBRTC_P2P_TIMEOUT);
         return LITEWEBRTC_P2P_TIMEOUT;
+    }
     if (!p->tls_started) {
         if (ice != JUICE_STATE_CONNECTED && ice != JUICE_STATE_COMPLETED)
             return 0;
         int rc = litewebrtc_tls_start(p);
-        if (rc)
+        if (rc) {
+            DIAG_ERROR(p, LITEWEBRTC_STAGE_DTLS, rc);
             return rc;
+        }
     }
 
     for (unsigned i = 0; i < ICE_QUEUE; ++i) {
@@ -418,8 +490,10 @@ static int step(litewebrtc_p2p_peer *p, uint64_t now)
         }
     }
     int rc = litewebrtc_tls_step(p);
-    if (!rc && p->tls_ready)
+    if (!rc && p->tls_ready) {
         rc = litewebrtc_sctp_step(p);
+        if (rc) { DIAG_ERROR(p, LITEWEBRTC_STAGE_SCTP, rc); }
+    }
     return rc;
 }
 
@@ -429,6 +503,8 @@ int litewebrtc_p2p_poll(litewebrtc_p2p_context *ctx, int timeout_ms)
         return LITEWEBRTC_P2P_INVALID;
     if (ctx->busy)
         return LITEWEBRTC_P2P_STATE;
+    for (unsigned i = 0; i < LITEWEBRTC_P2P_MAX_PEERS; ++i)
+        if (ctx->peers[i] && litewebrtc_admission_busy(ctx->peers[i])) return LITEWEBRTC_P2P_STATE;
     if (timeout_ms) {
         struct timespec sleep = {0, (long)timeout_ms * 1000000};
         (void)nanosleep(&sleep, NULL);

@@ -1,5 +1,6 @@
 #include "litewebrtc_p2p.h"
 #include "litewebrtc_features.h"
+#include "litewebrtc_diagnostics.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,6 +96,20 @@ static void singleton(litewebrtc_p2p_context *ctx, litewebrtc_p2p_codec codec)
     deadline = now() + 1000;
     while (packets < 2 && now() < deadline) CHECK(litewebrtc_p2p_poll(ctx, 2) == 0);
     CHECK(packets == 2);
+    litewebrtc_p2p_diagnostics diagnostic;
+    CHECK(litewebrtc_p2p_diagnostics_supported() == LITEWEBRTC_HAS_DIAGNOSTICS);
+    CHECK(litewebrtc_p2p_get_diagnostics(a, &diagnostic) == (LITEWEBRTC_HAS_DIAGNOSTICS ? 0 : LITEWEBRTC_P2P_DISABLED));
+#if LITEWEBRTC_HAS_DIAGNOSTICS
+    CHECK(diagnostic.media_packets_received == 1 && diagnostic.media_packets_sent == 1);
+    CHECK(diagnostic.state_changes == 2 && diagnostic.incoming_high_water_packets > 0);
+    CHECK(diagnostic.ice_state_name && diagnostic.local_candidate[0] && diagnostic.remote_candidate[0]);
+    CHECK(diagnostic.incoming_high_water_packets <= c.incoming_queue_packets);
+    CHECK(diagnostic.peer_bytes && diagnostic.incoming_queue_bytes && !diagnostic.media_pending_bytes);
+    CHECK(litewebrtc_p2p_close(a) == 0);
+    CHECK(litewebrtc_p2p_get_diagnostics(a, &diagnostic) == 0 && diagnostic.state_changes == 3);
+#else
+    CHECK(!diagnostic.peer_bytes && !diagnostic.ice_state_name && !diagnostic.media_packets_sent);
+#endif
     CHECK(litewebrtc_p2p_peer_destroy(a) == 0 && litewebrtc_p2p_peer_destroy(b) == 0);
 }
 

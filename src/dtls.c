@@ -186,6 +186,7 @@ int litewebrtc_tls_step(litewebrtc_p2p_peer *p)
         if (rc) {
             if (wants_io(rc))
                 return 0;
+            DIAG_ERROR(p, LITEWEBRTC_STAGE_DTLS, rc);
             p->stats.dtls_error = rc;
             return LITEWEBRTC_P2P_CRYPTO;
         }
@@ -194,18 +195,25 @@ int litewebrtc_tls_step(litewebrtc_p2p_peer *p)
         if (!cert || mbedtls_sha256(cert->raw.p, cert->raw.len, fingerprint, 0) ||
             memcmp(fingerprint, p->remote_fingerprint, sizeof(fingerprint))) {
             p->stats.auth_failures++;
+#if LITEWEBRTC_HAS_DIAGNOSTICS
+            DIAG_ERROR(p, LITEWEBRTC_STAGE_DTLS, LITEWEBRTC_P2P_CRYPTO);
+#endif
             return LITEWEBRTC_P2P_CRYPTO;
         }
         if (p->negotiated_media || p->negotiated_audio) {
             rc = litewebrtc_p2p_media_start(p);
-            if (rc)
+            if (rc) {
+                DIAG_ERROR(p, LITEWEBRTC_STAGE_MEDIA, rc);
                 return rc;
+            }
         }
         p->tls_ready = 1;
         if (p->negotiated_data) {
             rc = litewebrtc_sctp_start(p);
-            if (rc)
+            if (rc) {
+                DIAG_ERROR(p, LITEWEBRTC_STAGE_SCTP, rc);
                 return rc;
+            }
         } else {
             litewebrtc_p2p_state_change(p, LITEWEBRTC_P2P_CONNECTED, 0);
         }
@@ -217,8 +225,12 @@ int litewebrtc_tls_step(litewebrtc_p2p_peer *p)
             return 0;
         if (n == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || !n)
             return LITEWEBRTC_P2P_PEER_CLOSE_NOTIFY;
-        if (n < 0)
+        if (n < 0) {
+#if LITEWEBRTC_HAS_DIAGNOSTICS
+            DIAG_ERROR(p, LITEWEBRTC_STAGE_DTLS, n);
+#endif
             return LITEWEBRTC_P2P_CRYPTO;
+        }
         if (p->negotiated_data)
             litewebrtc_sctp_input(p, data, (size_t)n);
     }

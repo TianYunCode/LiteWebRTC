@@ -74,6 +74,7 @@ int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *p, int rtcp, const void *dat
     if (!p || !data || size < (rtcp ? 8u : 12u) || size > (size_t)p->config.mtu - (rtcp ? 14u : 10u) ||
         bytes[0] >> 6 != 2 || is_rtcp(bytes) != !!rtcp)
         return LITEWEBRTC_P2P_INVALID;
+    if (litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
     if (p->state != LITEWEBRTC_P2P_CONNECTED || !p->send_srtp)
         return LITEWEBRTC_P2P_STATE;
     /* SRTP advances sequence/replay state at protect(). Preserve ciphertext on
@@ -83,6 +84,7 @@ int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *p, int rtcp, const void *dat
             memcmp(p->pending_plain, data, size))
             return LITEWEBRTC_P2P_AGAIN;
         int pending_rc = litewebrtc_p2p_wire_send(p, p->pending_media.bytes, p->pending_media.length);
+        if (!pending_rc) { DIAG(p, ++p->diagnostics.media_packets_sent); }
         if (pending_rc != LITEWEBRTC_P2P_AGAIN)
             p->pending_media.length = p->pending_plain_size = 0;
         return pending_rc;
@@ -92,9 +94,12 @@ int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *p, int rtcp, const void *dat
     int length = (int)size;
     srtp_err_status_t rc = rtcp ? srtp_protect_rtcp(p->send_srtp, buffer, &length)
                               : srtp_protect(p->send_srtp, buffer, &length);
-    if (rc != srtp_err_status_ok)
+    if (rc != srtp_err_status_ok) {
+        DIAG_ERROR(p, LITEWEBRTC_STAGE_MEDIA, (int)rc);
         return LITEWEBRTC_P2P_PROTOCOL;
+    }
     int result = litewebrtc_p2p_wire_send(p, buffer, (size_t)length);
+    if (!result) { DIAG(p, ++p->diagnostics.media_packets_sent); }
     if (result == LITEWEBRTC_P2P_AGAIN) {
         p->pending_media.length = (size_t)length;
         memcpy(p->pending_media.bytes, buffer, (size_t)length);
@@ -103,6 +108,15 @@ int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *p, int rtcp, const void *dat
         p->pending_rtcp = !!rtcp;
     }
     return result;
+}
+
+int litewebrtc_p2p_discard_pending_packet(litewebrtc_p2p_peer *p)
+{
+    if (!p) return LITEWEBRTC_P2P_INVALID;
+    if (p->context->busy || litewebrtc_admission_busy(p)) return LITEWEBRTC_P2P_STATE;
+    p->pending_media.length = p->pending_plain_size = 0;
+    p->pending_rtcp = 0;
+    return 0;
 }
 
 void litewebrtc_p2p_media_input(litewebrtc_p2p_peer *p, datagram *packet)
@@ -117,8 +131,10 @@ void litewebrtc_p2p_media_input(litewebrtc_p2p_peer *p, datagram *packet)
                               : srtp_unprotect(p->receive_srtp, buffer, &length);
     if (rc != srtp_err_status_ok) {
         p->stats.auth_failures++;
+        DIAG_ERROR(p, LITEWEBRTC_STAGE_MEDIA, (int)rc);
         return;
     }
+    DIAG(p, ++p->diagnostics.media_packets_received);
     if (p->config.on_packet)
         p->config.on_packet(p, rtcp, buffer, (size_t)length, p->config.user);
 }
@@ -133,4 +149,6 @@ int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *p, int rtcp, const void *dat
     (void)p; (void)rtcp; (void)data; (void)size;
     return LITEWEBRTC_P2P_DISABLED;
 }
+int litewebrtc_p2p_discard_pending_packet(litewebrtc_p2p_peer *p)
+{ (void)p; return p ? LITEWEBRTC_P2P_DISABLED : LITEWEBRTC_P2P_INVALID; }
 #endif

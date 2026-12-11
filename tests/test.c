@@ -227,6 +227,11 @@ static void authentication(litewebrtc_p2p_context *ctx)
     uint64_t deadline = litewebrtc_p2p_now() + 3000;
     while (!left.failed && litewebrtc_p2p_now() < deadline) CHECK(litewebrtc_p2p_poll(ctx, 2) == 0);
     CHECK(left.failed == 1 && left.reason == LITEWEBRTC_P2P_CRYPTO);
+#if LITEWEBRTC_HAS_DIAGNOSTICS
+    litewebrtc_p2p_diagnostics diagnostic;
+    CHECK(litewebrtc_p2p_get_diagnostics(a, &diagnostic) == 0);
+    CHECK(diagnostic.last_error_stage == LITEWEBRTC_STAGE_DTLS && diagnostic.last_error);
+#endif
     cleanup(ctx, a, b);
     puts("PASS altered SDP certificate fingerprint rejected");
 }

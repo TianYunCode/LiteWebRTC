@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define LITEWEBRTC_P2P_VERSION "0.4.0"
+#define LITEWEBRTC_P2P_VERSION "0.5.0"
 #define LITEWEBRTC_P2P_MAX_PEERS 4
 #define LITEWEBRTC_P2P_MAX_CHANNELS 8
 #define LITEWEBRTC_P2P_DEFAULT_MAX_MESSAGE 32768 /* default receive cap; configurable per peer */
@@ -20,6 +20,9 @@ typedef enum { LITEWEBRTC_P2P_NEW, LITEWEBRTC_P2P_CONNECTING, LITEWEBRTC_P2P_CON
 enum { LITEWEBRTC_P2P_OK=0, LITEWEBRTC_P2P_INVALID=-1, LITEWEBRTC_P2P_SYSTEM=-2, LITEWEBRTC_P2P_AGAIN=-3,
        LITEWEBRTC_P2P_STATE=-4, LITEWEBRTC_P2P_CRYPTO=-5, LITEWEBRTC_P2P_TIMEOUT=-6, LITEWEBRTC_P2P_PROTOCOL=-7,
        LITEWEBRTC_P2P_NOMEM=-8, LITEWEBRTC_P2P_DISABLED=-9, LITEWEBRTC_P2P_TOO_LARGE=-10 };
+/* An admission callback may return only OK, AGAIN, or one of these error
+ * results. Unknown values map to SYSTEM. SYSTEM/CRYPTO/TIMEOUT terminate the
+ * current protocol operation; errors are never mistaken for backpressure. */
 typedef enum { LITEWEBRTC_P2P_OFFER, LITEWEBRTC_P2P_ANSWER } litewebrtc_p2p_description_type;
 /* Encoded-media packetization formats (no codec implementation is bundled).
  * IDs and structure layouts do not depend on build-time feature switches. */
@@ -80,6 +83,17 @@ typedef struct {
     litewebrtc_p2p_codec audio_codecs[LITEWEBRTC_P2P_CODEC_COUNT];
     unsigned video_codec_count, audio_codec_count;
 } litewebrtc_p2p_config;
+/* Optional LITEWEBRTC_DATAGRAM_ADMISSION hook, configured after peer_create
+ * and before gather/signaling. It does not alter litewebrtc_p2p_config or its
+ * 0.4 field offsets. The callback cannot retain data or reenter peer send,
+ * close or destroy. ICE consent traffic does not pass through this hook. */
+typedef int (*litewebrtc_p2p_datagram_admit_fn)(const litewebrtc_p2p_peer *, const void *, size_t,
+                                                uint16_t burst_hint_packets, void *user);
+typedef struct {
+    litewebrtc_p2p_datagram_admit_fn callback;
+    void *user;
+    uint16_t burst_hint_packets;
+} litewebrtc_p2p_datagram_admission;
 typedef struct {
     int ordered;       /* 1 by default */
     int max_retransmits; /* -1 reliable; 0..65535 partial reliability */
@@ -115,6 +129,11 @@ int litewebrtc_p2p_context_destroy(litewebrtc_p2p_context *context); /* destroy 
 int litewebrtc_p2p_poll(litewebrtc_p2p_context *context,int timeout_ms); /* 0..100; <=10ms recommended */
 void litewebrtc_p2p_config_init(litewebrtc_p2p_config *config);
 int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *,litewebrtc_p2p_peer **out,const litewebrtc_p2p_config *);
+int litewebrtc_p2p_datagram_admission_supported(void);
+/* Only while peer is NEW and before gather/SDP import; NULL disables. If the
+ * feature was compiled out, setting a non-NULL callback returns DISABLED. */
+int litewebrtc_p2p_set_datagram_admission(litewebrtc_p2p_peer *, const litewebrtc_p2p_datagram_admission *);
+int litewebrtc_p2p_get_datagram_admission(const litewebrtc_p2p_peer *, litewebrtc_p2p_datagram_admission *);
 int litewebrtc_p2p_peer_destroy(litewebrtc_p2p_peer *);
 int litewebrtc_p2p_close(litewebrtc_p2p_peer *);
 litewebrtc_p2p_state litewebrtc_p2p_get_state(const litewebrtc_p2p_peer *);
@@ -151,6 +170,12 @@ int litewebrtc_p2p_channel_send(litewebrtc_p2p_peer *,uint16_t id,int text,const
  * Encoding, RTP fragmentation/reassembly, jitter buffers and RTCP feedback policy
  * belong to the application. This API does not encode or decode media. */
 int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *,int rtcp,const void *,size_t);
+/* Explicitly abandon the ONE unsent SRTP/SRTCP packet cached after AGAIN.
+ * Its crypto sequence/index remains consumed; never reuse that RTP sequence.
+ * No automatic drops or retries. Returns 0 even if nothing was pending. */
+/* Call outside poll callbacks, on the owning thread, after coordinating all
+ * senders sharing the peer. This is peer-wide (RTP and RTCP), not per stream. */
+int litewebrtc_p2p_discard_pending_packet(litewebrtc_p2p_peer *);
 const char *litewebrtc_p2p_strerror(int);
 
 #ifdef __cplusplus

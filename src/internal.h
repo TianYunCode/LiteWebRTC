@@ -3,6 +3,14 @@
 
 #include "litewebrtc_p2p.h"
 #include "codec.h"
+#include "litewebrtc_diagnostics.h"
+#if LITEWEBRTC_HAS_DIAGNOSTICS
+#define DIAG(p, expression) do { pthread_mutex_lock(&(p)->lock); expression; pthread_mutex_unlock(&(p)->lock); } while (0)
+#define DIAG_ERROR(p, stage, code) do { pthread_mutex_lock(&(p)->lock); (p)->diagnostics.last_error_stage = (stage); (p)->diagnostics.last_error = (code); pthread_mutex_unlock(&(p)->lock); } while (0)
+#else
+#define DIAG(p, expression) ((void)0)
+#define DIAG_ERROR(p, stage, code) ((void)0)
+#endif
 #include <juice/juice.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
@@ -39,6 +47,14 @@ typedef struct litewebrtc_p2p_send_item {
     uint8_t data[];
 } litewebrtc_p2p_send_item;
 
+int litewebrtc_admission_register(unsigned);
+void litewebrtc_admission_unregister(unsigned);
+int litewebrtc_admission_attach(unsigned, litewebrtc_p2p_peer *);
+int litewebrtc_admission_set(unsigned, litewebrtc_p2p_peer *, const litewebrtc_p2p_datagram_admission *);
+int litewebrtc_admission_get(unsigned, const litewebrtc_p2p_peer *, litewebrtc_p2p_datagram_admission *);
+int litewebrtc_admission_send(const litewebrtc_p2p_peer *, const void *, size_t);
+int litewebrtc_admission_busy(const litewebrtc_p2p_peer *);
+
 struct litewebrtc_p2p_context {
     litewebrtc_p2p_peer *peers[LITEWEBRTC_P2P_MAX_PEERS];
     mbedtls_entropy_context entropy;
@@ -49,6 +65,7 @@ struct litewebrtc_p2p_context {
     uint64_t timer_ms;
     int busy;
 };
+
 
 struct litewebrtc_p2p_peer {
     litewebrtc_p2p_context *context;
@@ -61,6 +78,15 @@ struct litewebrtc_p2p_peer {
     int gathered, gathering;
     litewebrtc_p2p_state state;
     litewebrtc_p2p_stats stats;
+#if LITEWEBRTC_HAS_DIAGNOSTICS
+    struct {
+        litewebrtc_p2p_stage last_error_stage;
+        int last_error;
+        uint32_t incoming_high_water_packets;
+        uint64_t send_backpressure, send_errors, media_packets_received, media_packets_sent, state_changes;
+    } diagnostics;
+    uint64_t connected_at;
+#endif
     uint64_t started;
     int local_set, remote_set, offerer, client, tls_started, tls_ready;
     int negotiated_data, negotiated_media, negotiated_audio;

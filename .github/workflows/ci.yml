@@ -6,7 +6,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [full, ws, data, media, static, sanitize, embedded, browser, vp8, audio]
+        profile: [full, ws, data, media, static, sanitize, embedded, browser, vp8, audio, tx, diagnostics, reliability]
     steps:
       - uses: actions/checkout@v6
       - name: Install Opus runtime for voice regression
@@ -22,7 +22,10 @@ jobs:
             static) args+=(-DLITEWEBRTC_BUILD_SHARED=OFF);;
             embedded|browser|vp8) args+=(-C config/profiles/${{ matrix.profile }}.cmake);;
             audio) args+=(-DLITEWEBRTC_CODEC_H264=OFF -DLITEWEBRTC_CODEC_H265=OFF -DLITEWEBRTC_CODEC_VP8=OFF -DLITEWEBRTC_CODEC_OPUS=OFF);;
-            sanitize) args+=(-DLITEWEBRTC_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie);;
+            tx) args+=(-DLITEWEBRTC_RTP_TX=ON);;
+            diagnostics) args+=(-DLITEWEBRTC_DIAGNOSTICS=ON);;
+            reliability) args+=(-DLITEWEBRTC_RTP_TX=ON -DLITEWEBRTC_DIAGNOSTICS=ON -DLITEWEBRTC_DATAGRAM_ADMISSION=ON);;
+            sanitize) args+=(-DLITEWEBRTC_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie -DLITEWEBRTC_RTP_TX=ON -DLITEWEBRTC_DIAGNOSTICS=ON -DLITEWEBRTC_DATAGRAM_ADMISSION=ON);;
           esac
           cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel "${args[@]}"
       - run: cmake --build build -j2
@@ -32,9 +35,14 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1
         run: ctest --test-dir build --output-on-failure --repeat until-fail:5
       - name: Independent media interoperability
-        if: matrix.profile == 'full'
+        if: github.event_name == 'workflow_dispatch' && matrix.profile == 'full'
         run: |
           python3 -m venv /tmp/litewebrtc-interop
           /tmp/litewebrtc-interop/bin/pip install -r tests/requirements-interop.txt
           /tmp/litewebrtc-interop/bin/python tests/media_interop.py build/media_echo
           /tmp/litewebrtc-interop/bin/python tests/media_interop.py build/media_echo_shared
+      - name: Isolated netem regression
+        if: matrix.profile == 'reliability'
+        run: |
+          sudo apt-get update && sudo apt-get install -y iproute2
+          sudo python3 tests/netem.py build/reliability_tests

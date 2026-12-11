@@ -1,5 +1,13 @@
 # LiteWebRTC 验证记录
 
+## 0.5 可靠性工具复验（2026-12-11）
+
+本轮在 Linux x86_64（GCC 13.3、CMake 3.28）使用全新构建目录复验了全量可选功能、embedded、仅静态、WS-only、DataChannel-only、media-only、无 codec、diagnostics-only 和 RTP-TX-only 配置。三个新增工具在正常构建和 embedded preset 中默认关闭；全量配置通过显式选项启用它们。各配置的 CTest 均为 100% 通过；全量配置为 19/19，RTP-TX-only 关键回归为 3/3。全量配置同时生成 `liblitewebrtc.a` 和 `liblitewebrtc.so.0.5.0`，符号 SONAME 保持 `liblitewebrtc.so.0.4`；安装后的普通 C consumer 分别静态链接和动态载入运行成功，`sizeof(litewebrtc_p2p_config)` 为 296 B。DSO 导出 59 个 `litewebrtc_*` 公共函数，未导出 libjuice、mbedTLS、libSRTP、usrsctp 或旧 `easy_*` 符号。MinSizeRel 全量构建静态归档为 2,005,784 B、共享库为 784,184 B；embedded preset 分别为 1,994,406 B、779,680 B。
+
+Sanitizer 构建（ASan/UBSan/LeakSanitizer）全功能 19/19 通过。隔离 network namespace 的 netem 测试通过延迟/抖动/2% 丢包/乱序/限速、100% 黑洞恢复和持续黑洞 consent expiry 三场；最后一场由 libjuice 在 29,937 ms 后报告 ICE failure。测试只修改临时 namespace，退出后清理。
+
+ARM Rockchip 831 uClibc EABI5 交叉构建通过，产物包含 ARM 静态归档、ARM 共享库和合并示例。依赖目录没有改动，未运行真实手机、DeepEye 或公网服务互通；媒体互操作仍按手动 workflow 保留。
+
 环境：Linux x86_64、GCC 13.3、CMake 3.28.3；ARM 使用 Rockchip 831 uClibc EABI5 工具链。DeepEye 未接入或修改。
 
 - 完整、仅 WS、仅 P2P、仅 DataChannel、仅媒体五种配置通过。
