@@ -87,11 +87,17 @@ WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PE
 | `rtp_roundtrip` | H265 Annex-B 分片到 RTP，再组帧 |
 | [`deep_eye_sim`](sim/README.md) | 同号模拟设备、合成媒体、预览/通话、每秒统计；可接测试 MQTT |
 | `litewebrtc_combined` | 合并归档同时初始化 P2P/WS |
-| `modules/ws/litewebrtc_ws_echo URL [文本|-] [CA|-]` | WS/WSS、自定义头、接收和关闭示例 |
+| `litewebrtc_ws_echo` | WS/WSS、自定义头、接收和关闭示例；命令参数见下方 |
 | [`litewebrtc_ws_ai_voice_probe` / `sim/ai_voice_test.py`](sim/AI_VOICE.md) | C WS/WSS 传输、合成语音、逐秒接收量、打印文本、取消后重说；本地回归和显式真实后端测试 |
 | `tests/interop.py` | 独立 aiortc DataChannel offer/answer、32 KiB 互通；测试环境使用 requirements 文件 |
 | `modules/ws/tests/protocol.py` | 原始 socket/ssl 测试服务：分片、控制帧、畸形帧、证书拒绝、超时 |
 | `litewebrtc_ws_unit` / `rtp_tests` | 坏输入语料、边界向量、媒体丢包恢复 |
+
+使用上述 `build` 目录构建时，WebSocket 示例位于 `build/modules/ws/`。调用格式如下，`-` 表示省略对应参数：
+
+```text
+./build/modules/ws/litewebrtc_ws_echo URL [文本|-] [CA文件|-] [模式]
+```
 
 GitHub Actions 配置五种构建与重复测试。验证范围和剩余限制见 `VALIDATION.md`，库与业务的边界见 `docs/ARCHITECTURE.md`。交叉编译成功不代表 ARM 真机运行通过；本地重复运行也不是长期线上稳定性保证。
 
