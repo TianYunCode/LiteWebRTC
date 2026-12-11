@@ -1,11 +1,11 @@
 # AI 语音 WS/WSS 验证
 
-这是 DeepEye Opus v2 的应用层验证工具，不把 AI JSON/二进制协议加入 easy_ws 核心。所有 WebSocket 帧、TLS、证书校验、缓存和关闭握手均经 C 程序 `ews_ai_voice_probe` 与 LiteWebRTC 的 easy_ws 实现；Python 仅驱动协议和合成音频。
+这是 DeepEye Opus v2 的应用层验证工具，不把 AI JSON/二进制协议加入 litewebrtc_ws 核心。所有 WebSocket 帧、TLS、证书校验、缓存和关闭握手均经 C 程序 `litewebrtc_ws_ai_voice_probe` 与 LiteWebRTC 的 litewebrtc_ws 实现；Python 仅驱动协议和合成音频。
 
 ## 本地自动回归
 
 ```sh
-cmake -S . -B build -DLITE_P2P=OFF
+cmake -S . -B build -DLITEWEBRTC_P2P=OFF
 cmake --build build -j4
 ctest --test-dir build --output-on-failure -R 'ws_'
 ```
@@ -20,13 +20,13 @@ AI `ws_ai_voice` 测试用本地 mock WebSocket 服务，无公网、账号或 P
 
 ```sh
 python3 sim/ai_voice_test.py \
-  --binary build-full2/modules/ws/ews_ai_voice_probe \
+  --binary build-full2/modules/ws/litewebrtc_ws_ai_voice_probe \
   --credentials /path/to/credentials.ini \
   --espeak /usr/bin/espeak-ng \
   --sessions 1
 ```
 
-测试前运行 strict P2P/WSS 和 sanitizer 检查时，请在独立构建目录把 `EP2P_SANITIZE=ON` 打开后构建对应 target；该真实脚本自身会新启动 WSS 进程。设备凭据只读 `[ai]`，向 `/device/ai/ticket` 取短期票据后经私有环境变量传给 C 子进程，不打印或写入版本库。使用系统 CA 验证证书链和主机名；`--ca` 可指定用户预先信任的 CA bundle。不要将抓取的服务器叶证书当成 CA，也不要关闭校验。
+测试前运行 strict P2P/WSS 和 sanitizer 检查时，请在独立构建目录把 `LITEWEBRTC_SANITIZE=ON` 打开后构建对应 target；该真实脚本自身会新启动 WSS 进程。设备凭据只读 `[ai]`，向 `/device/ai/ticket` 取短期票据后经私有环境变量传给 C 子进程，不打印或写入版本库。使用系统 CA 验证证书链和主机名；`--ca` 可指定用户预先信任的 CA bundle。不要将抓取的服务器叶证书当成 CA，也不要关闭校验。
 
 合成输入是两句英文短问句，控制 ASR 误识别导致的回复长度。脚本打印 `AI_TEXT` 识别文本/回复文本，以及 `AI_AUDIO` 每秒接收 Opus payload 字节、累计字节和包数。音频解码和帧长检查仍会执行，但不扬声器播放、不保存下行数据。信用在收到包并验证后立即消费，所以不代表真实设备播放队列节奏。
 

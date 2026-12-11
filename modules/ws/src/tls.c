@@ -6,7 +6,7 @@
 
 static int send_bio(void *user, const unsigned char *data, size_t size)
 {
-    ews *w = user;
+    litewebrtc_ws *w = user;
     ssize_t n;
     do { n = send(w->fd, data, size, MSG_NOSIGNAL); } while (n < 0 && errno == EINTR);
     if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return MBEDTLS_ERR_SSL_WANT_WRITE;
@@ -15,14 +15,14 @@ static int send_bio(void *user, const unsigned char *data, size_t size)
 
 static int recv_bio(void *user, unsigned char *data, size_t size)
 {
-    ews *w = user;
+    litewebrtc_ws *w = user;
     ssize_t n;
     do { n = recv(w->fd, data, size, 0); } while (n < 0 && errno == EINTR);
     if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return MBEDTLS_ERR_SSL_WANT_READ;
     return n < 0 ? MBEDTLS_ERR_SSL_INTERNAL_ERROR : (int)n;
 }
 
-int ews_tls_create(ews *w, const char *ca_file)
+int litewebrtc_ws_tls_create(litewebrtc_ws *w, const char *ca_file)
 {
     mbedtls_entropy_init(&w->entropy); w->entropy_ready = 1;
     mbedtls_ctr_drbg_init(&w->drbg); w->drbg_ready = 1;
@@ -47,10 +47,10 @@ int ews_tls_create(ews *w, const char *ca_file)
     if (!rc) rc = mbedtls_ssl_set_hostname(&w->tls, w->host);
     if (!rc) mbedtls_ssl_set_bio(&w->tls, w, send_bio, recv_bio, NULL);
     if (rc) w->stats.tls_error = rc;
-    return rc ? EWS_TLS : 0;
+    return rc ? LITEWEBRTC_WS_TLS : 0;
 }
 
-void ews_tls_free(ews *w)
+void litewebrtc_ws_tls_free(litewebrtc_ws *w)
 {
     if (w->ssl_ready) mbedtls_ssl_free(&w->tls);
     if (w->config_ready) mbedtls_ssl_config_free(&w->tls_config);
@@ -59,7 +59,7 @@ void ews_tls_free(ews *w)
     if (w->entropy_ready) mbedtls_entropy_free(&w->entropy);
 }
 
-int ews_tls_step(ews *w)
+int litewebrtc_ws_tls_step(litewebrtc_ws *w)
 {
     int rc = mbedtls_ssl_handshake(&w->tls);
     w->tls_read_wait = rc == MBEDTLS_ERR_SSL_WANT_READ;
@@ -68,40 +68,40 @@ int ews_tls_step(ews *w)
         w->stats.tls_error = rc;
         w->stats.tls_verify_flags = mbedtls_ssl_get_verify_result(&w->tls);
     }
-    return !rc ? 0 : w->tls_read_wait || w->tls_write_wait ? EWS_AGAIN : EWS_TLS;
+    return !rc ? 0 : w->tls_read_wait || w->tls_write_wait ? LITEWEBRTC_WS_AGAIN : LITEWEBRTC_WS_TLS;
 }
 
-int ews_tls_read(ews *w, void *data, size_t size)
+int litewebrtc_ws_tls_read(litewebrtc_ws *w, void *data, size_t size)
 {
     int rc = mbedtls_ssl_read(&w->tls, data, size);
     w->tls_read_wait = rc == MBEDTLS_ERR_SSL_WANT_WRITE;
     if (rc > 0) return rc;
-    if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) return EWS_AGAIN;
-    return !rc || rc == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY ? 0 : EWS_TLS;
+    if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) return LITEWEBRTC_WS_AGAIN;
+    return !rc || rc == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY ? 0 : LITEWEBRTC_WS_TLS;
 }
 
-int ews_tls_write(ews *w, const void *data, size_t size)
+int litewebrtc_ws_tls_write(litewebrtc_ws *w, const void *data, size_t size)
 {
     int rc = mbedtls_ssl_write(&w->tls, data, size);
     w->tls_write_wait = rc == MBEDTLS_ERR_SSL_WANT_READ;
     if (rc > 0) return rc;
-    return rc == MBEDTLS_ERR_SSL_WANT_WRITE || rc == MBEDTLS_ERR_SSL_WANT_READ ? EWS_AGAIN : EWS_TLS;
+    return rc == MBEDTLS_ERR_SSL_WANT_WRITE || rc == MBEDTLS_ERR_SSL_WANT_READ ? LITEWEBRTC_WS_AGAIN : LITEWEBRTC_WS_TLS;
 }
 
-int ews_tls_shutdown(ews *w) { return mbedtls_ssl_close_notify(&w->tls); }
+int litewebrtc_ws_tls_shutdown(litewebrtc_ws *w) { return mbedtls_ssl_close_notify(&w->tls); }
 
-int ews_socket_read(ews *w, void *data, size_t size)
+int litewebrtc_ws_socket_read(litewebrtc_ws *w, void *data, size_t size)
 {
-    if (w->secure) return ews_tls_read(w, data, size);
+    if (w->secure) return litewebrtc_ws_tls_read(w, data, size);
     ssize_t n;
     do { n = recv(w->fd, data, size, 0); } while (n < 0 && errno == EINTR);
-    return n < 0 ? (errno == EAGAIN || errno == EWOULDBLOCK ? EWS_AGAIN : EWS_SYSTEM) : (int)n;
+    return n < 0 ? (errno == EAGAIN || errno == EWOULDBLOCK ? LITEWEBRTC_WS_AGAIN : LITEWEBRTC_WS_SYSTEM) : (int)n;
 }
 
-int ews_socket_write(ews *w, const void *data, size_t size)
+int litewebrtc_ws_socket_write(litewebrtc_ws *w, const void *data, size_t size)
 {
-    if (w->secure) return ews_tls_write(w, data, size);
+    if (w->secure) return litewebrtc_ws_tls_write(w, data, size);
     ssize_t n;
     do { n = send(w->fd, data, size, MSG_NOSIGNAL); } while (n < 0 && errno == EINTR);
-    return n < 0 ? (errno == EAGAIN || errno == EWOULDBLOCK ? EWS_AGAIN : EWS_SYSTEM) : (int)n;
+    return n < 0 ? (errno == EAGAIN || errno == EWOULDBLOCK ? LITEWEBRTC_WS_AGAIN : LITEWEBRTC_WS_SYSTEM) : (int)n;
 }

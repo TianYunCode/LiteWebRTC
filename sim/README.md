@@ -5,7 +5,7 @@
 ## 构建
 
 ```sh
-cmake -S . -B build-sim -DLITE_EXAMPLES=ON -DLITE_WS=OFF
+cmake -S . -B build-sim -DLITEWEBRTC_EXAMPLES=ON -DLITEWEBRTC_WS=OFF
 cmake --build build-sim --target deep_eye_sim -j4
 ```
 

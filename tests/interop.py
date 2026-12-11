@@ -79,7 +79,7 @@ async def run(executable, native_offer):
         if native_offer:
             echoed = await asyncio.wait_for(process.stdout.readline(), 2)
             assert echoed.strip() == b"hello", echoed
-        print("PASS aiortc <-> easy_p2p", "native offer" if native_offer else "native answer + 32KiB", flush=True)
+        print("PASS aiortc <-> litewebrtc_p2p", "native offer" if native_offer else "native answer + 32KiB", flush=True)
     finally:
         await peer.close()
         if process.returncode is None:
@@ -91,7 +91,7 @@ async def run(executable, native_offer):
 
 
 async def main():
-    executable = sys.argv[1] if len(sys.argv) > 1 else "build-rtc/ep2p_echo"
+    executable = sys.argv[1] if len(sys.argv) > 1 else "build-rtc/litewebrtc_p2p_echo"
     await run(executable, False)
     await run(executable, True)
 

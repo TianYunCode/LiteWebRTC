@@ -17,10 +17,10 @@ jobs:
         run: |
           args=()
           case '${{ matrix.profile }}' in
-            ws) args+=(-DLITE_P2P=OFF);;
-            data) args+=(-DLITE_WS=OFF -DEP2P_MEDIA=OFF);;
-            media) args+=(-DLITE_WS=OFF -DEP2P_DATA_CHANNEL=OFF);;
-            sanitize) args+=(-DEP2P_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie);;
+            ws) args+=(-DLITEWEBRTC_P2P=OFF);;
+            data) args+=(-DLITEWEBRTC_WS=OFF -DLITEWEBRTC_MEDIA=OFF);;
+            media) args+=(-DLITEWEBRTC_WS=OFF -DLITEWEBRTC_DATA_CHANNEL=OFF);;
+            sanitize) args+=(-DLITEWEBRTC_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie);;
           esac
           cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel "${args[@]}"
       - run: cmake --build build -j2

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""DeepEye Opus-v2 application probe over the real easy_ws C bridge.
+"""DeepEye Opus-v2 application probe over the real litewebrtc_ws C bridge.
 
 Only speech synthesis/Opus/application protocol/HTTPS ticket are in Python.
-WS/WSS, framing, TLS verification, buffering and close run in ews_ai_voice_probe.
+WS/WSS, framing, TLS verification, buffering and close run in litewebrtc_ws_ai_voice_probe.
 No microphone, playback, or captured speech is used.
 """
 import argparse
@@ -163,9 +163,9 @@ class Bridge:
     async def connect(cls, binary, url, token="", ca=None):
         env = os.environ.copy()
         if token:
-            env["EWS_BEARER"] = token
+            env["LITEWEBRTC_WS_BEARER"] = token
         else:
-            env.pop("EWS_BEARER", None)
+            env.pop("LITEWEBRTC_WS_BEARER", None)
         process = await asyncio.create_subprocess_exec(str(Path(binary).resolve()), url, *([str(ca)] if ca else []),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             limit=65536, env=env)
@@ -193,7 +193,7 @@ class Bridge:
             if not rc:
                 return
             if rc != -3 or time.monotonic() >= deadline:
-                raise RuntimeError(f"easy_ws send rc={rc}")
+                raise RuntimeError(f"litewebrtc_ws send rc={rc}")
             await asyncio.sleep(0.01)
 
     async def control(self, kind, payload=None):

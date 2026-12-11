@@ -1,6 +1,6 @@
 # LiteWebRTC
 
-面向 Linux 嵌入式设备的模块化纯 C 通信库。一个仓库、一份 mbedTLS 源码、一个可交付静态归档；P2P、DataChannel、媒体和 WS/WSS 可以独立裁剪。业务信令、鉴权、录像协议、编解码和 UI 留给应用。当前为持续打磨中的 0.2 开发版，尚未接入深眸。
+面向 Linux 嵌入式设备的模块化纯 C 通信库。一个仓库、一份 mbedTLS 源码、一个可交付静态归档；P2P、DataChannel、媒体和 WS/WSS 可以独立裁剪。业务信令、鉴权、录像协议、编解码和 UI 留给应用。当前为持续打磨中的 0.3 开发版，尚未接入深眸。
 
 ## 模块
 
@@ -11,7 +11,7 @@
 | 媒体 | SRTP/SRTCP 安全包传输；可选 H264/H265 RTP 分片/组帧、Opus/G711 RTP、PLI/NACK 编码工具 | 编解码、SSRC/时间戳、发送节奏、播放/音画同步、关键帧动作、反馈调度 |
 | WS | RFC6455 客户端、TLS 1.2、CA/主机名验证、文本/二进制、分片、Ping/Pong、关闭握手 | URL、鉴权头、消息格式、凭据更新、重连和业务心跳策略 |
 
-WS/WSS 和 P2P 共用 `lite_tls` 构建目标。WS-only 不编译 ICE、SCTP、SRTP 或 DTLS 服务端；P2P-only 不启用 WS 所需的 PEM、RSA 等额外 TLS 客户端特性。默认全部启用时只构建一套 mbedTLS。SHA-1 在 WebSocket upgrade 和 SRTP HMAC 中承担协议规定的用途，DTLS 证书指纹使用 SHA-256。
+WS/WSS 和 P2P 共用 `litewebrtc_tls` 构建目标。WS-only 不编译 ICE、SCTP、SRTP 或 DTLS 服务端；P2P-only 不启用 WS 所需的 PEM、RSA 等额外 TLS 客户端特性。默认全部启用时只构建一套 mbedTLS。SHA-1 在 WebSocket upgrade 和 SRTP HMAC 中承担协议规定的用途，DTLS 证书指纹使用 SHA-256。
 
 ## 编译与裁剪
 
@@ -23,35 +23,35 @@ cmake --build build -j4
 ctest --test-dir build --output-on-failure
 
 # WS/WSS only
-cmake -S . -B build-ws -DLITE_P2P=OFF
+cmake -S . -B build-ws -DLITEWEBRTC_P2P=OFF
 # P2P only
-cmake -S . -B build-p2p -DLITE_WS=OFF
+cmake -S . -B build-p2p -DLITEWEBRTC_WS=OFF
 # 仅 DataChannel
-cmake -S . -B build-data -DLITE_WS=OFF -DEP2P_MEDIA=OFF
+cmake -S . -B build-data -DLITEWEBRTC_WS=OFF -DLITEWEBRTC_MEDIA=OFF
 # 仅安全媒体传输
-cmake -S . -B build-media -DLITE_WS=OFF -DEP2P_DATA_CHANNEL=OFF
+cmake -S . -B build-media -DLITEWEBRTC_WS=OFF -DLITEWEBRTC_DATA_CHANNEL=OFF
 # 运行时内存检查
-cmake -S . -B build-san -DEP2P_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie
+cmake -S . -B build-san -DLITEWEBRTC_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie
 cmake --build build-san -j4
 ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
   ctest --test-dir build-san --output-on-failure --repeat until-fail:5
 ```
 
-`LITE_EXAMPLES=OFF` 排除示例，`EP2P_TESTS=OFF` 排除测试。两者在 `add_subdirectory()` 接入时默认关闭。CMake 下游分别链接 `LiteWebRTC::p2p` / `LiteWebRTC::ws`；静态归档用户链接 `build/liblitewebrtc.a -pthread`。`lite_combined` 示例直接使用合并归档链接两个 API，可检查没有重复 TLS 符号。
+`LITEWEBRTC_EXAMPLES=OFF` 排除示例，`LITEWEBRTC_TESTS=OFF` 排除测试。两者在 `add_subdirectory()` 接入时默认关闭。CMake 下游分别链接 `LiteWebRTC::p2p` / `LiteWebRTC::ws`；静态归档用户链接 `build/liblitewebrtc.a -pthread`。`litewebrtc_combined` 示例直接使用合并归档链接两个 API，可检查没有重复 TLS 符号。
 
 ```sh
 cmake --install build --prefix "$PWD/stage"
 # stage/lib/liblitewebrtc.a
-# stage/include/litewebrtc/{easy_p2p.h,easy_rtp.h,easy_ws.h}
+# stage/include/litewebrtc/{litewebrtc_p2p.h,litewebrtc_rtp.h,litewebrtc_ws.h}
 
 export CROSS_COMPILE=/opt/toolchain/bin/arm-linux-uclibcgnueabihf-
-cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux.cmake -DEP2P_TESTS=OFF
+cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux.cmake -DLITEWEBRTC_TESTS=OFF
 cmake --build build-arm -j4
 ```
 
 ## P2P API 与可调预算
 
-头文件在 `include/easy_p2p.h`。先调用 `ep2p_config_init()`，再覆盖产品需要的字段；配置在创建 peer 时快照。一个进程一个 context，最多 4 个 peer；每 peer 最多 8 条 DataChannel。所有 API 由同一个拥有线程调用。libjuice 的共享 I/O 线程仅向有界队列收包，不执行应用回调。
+头文件在 `include/litewebrtc_p2p.h`。先调用 `litewebrtc_p2p_config_init()`，再覆盖产品需要的字段；配置在创建 peer 时快照。一个进程一个 context，最多 4 个 peer；每 peer 最多 8 条 DataChannel。所有 API 由同一个拥有线程调用。libjuice 的共享 I/O 线程仅向有界队列收包，不执行应用回调。
 
 | 配置 | 默认值 | 说明 |
 | --- | ---: | --- |
@@ -64,17 +64,17 @@ cmake --build build-arm -j4
 | `mtu` | 1200 | UDP payload 上限，可调 576..1400 |
 | `connect_timeout_ms` | 30000 | 建连超时 |
 
-`ep2p_get_config()` 查询快照；`ep2p_get_data_info()` 返回协商发送上限、接收上限、实际 socket 缓存、**库队列**占用和低水位。库队列占用不包含已经交给 SCTP 的字节，因此不能当作“对端收到”的证明。总内存还包括 socket 协议缓存和包队列。
+`litewebrtc_p2p_get_config()` 查询快照；`litewebrtc_p2p_get_data_info()` 返回协商发送上限、接收上限、实际 socket 缓存、**库队列**占用和低水位。库队列占用不包含已经交给 SCTP 的字节，因此不能当作“对端收到”的证明。总内存还包括 socket 协议缓存和包队列。
 
-`ep2p_channel_send()` 成功表示整条消息已复制并接收；`EP2P_AGAIN` 表示本条消息未入队，保留原数据后重试；永久超限返回 `EP2P_TOO_LARGE`。`on_writable` 在越过低水位或有空间重试被拒消息时通知。`ep2p_channel_close()` 停止新发送，排空已接受的库队列后做 SCTP stream reset；完成触发 `on_channel_closed`。销毁 peer 会中止剩余数据。应用层文件完成仍需要自己的最终 ACK/哈希。
+`litewebrtc_p2p_channel_send()` 成功表示整条消息已复制并接收；`LITEWEBRTC_P2P_AGAIN` 表示本条消息未入队，保留原数据后重试；永久超限返回 `LITEWEBRTC_P2P_TOO_LARGE`。`on_writable` 在越过低水位或有空间重试被拒消息时通知。`litewebrtc_p2p_channel_close()` 停止新发送，排空已接受的库队列后做 SCTP stream reset；完成触发 `on_channel_closed`。销毁 peer 会中止剩余数据。应用层文件完成仍需要自己的最终 ACK/哈希。
 
-完整 SDP：gather → poll 到 gathering_done → offer/answer → set_remote_description → 持续 poll。Trickle 候选可在导入远端 SDP 后用 `ep2p_add_remote_candidate()` 导入。指纹必须从可信业务信令得到；库验证证书指纹，不承担用户身份鉴权。
+完整 SDP：gather → poll 到 gathering_done → offer/answer → set_remote_description → 持续 poll。Trickle 候选可在导入远端 SDP 后用 `litewebrtc_p2p_add_remote_candidate()` 导入。指纹必须从可信业务信令得到；库验证证书指纹，不承担用户身份鉴权。
 
 ## WS API
 
-头文件在 `modules/ws/include/easy_ws.h`。`ews_config_init()` 默认接收消息上限 1 MiB、发送队列 64 KiB、连接 10s、读空闲 60s、关闭 3s；均可由调用方设置。发送队列包含帧和元数据开销，实际单条发送上限从 `ews_get_stats()` 查询。`ews_send()` 的 OK/AGAIN/TOO_LARGE 含义与 P2P 一致。
+头文件在 `modules/ws/include/litewebrtc_ws.h`。`litewebrtc_ws_config_init()` 默认接收消息上限 1 MiB、发送队列 64 KiB、连接 10s、读空闲 60s、关闭 3s；均可由调用方设置。发送队列包含帧和元数据开销，实际单条发送上限从 `litewebrtc_ws_get_stats()` 查询。`litewebrtc_ws_send()` 的 OK/AGAIN/TOO_LARGE 含义与 P2P 一致。
 
-`ews_create()` 复制 URL/请求头并加载 trust store、解析 DNS；这两项可能阻塞，不要放在 UI/实时音频线程。`ews_poll()` 非阻塞推进 TCP/TLS/upgrade/帧处理。回调由 poll 所在线程执行，允许 send/close/query，不允许递归 poll/destroy。新实例用于重连，不自动重放旧消息。当前实现 TLS 1.2，不支持 WebSocket 压缩、代理、HTTP redirect、TLS 1.3 或 WS 服务端。
+`litewebrtc_ws_create()` 复制 URL/请求头并加载 trust store、解析 DNS；这两项可能阻塞，不要放在 UI/实时音频线程。`litewebrtc_ws_poll()` 非阻塞推进 TCP/TLS/upgrade/帧处理。回调由 poll 所在线程执行，允许 send/close/query，不允许递归 poll/destroy。新实例用于重连，不自动重放旧消息。当前实现 TLS 1.2，不支持 WebSocket 压缩、代理、HTTP redirect、TLS 1.3 或 WS 服务端。
 
 WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PEM 信任链，默认读 `/etc/ssl/certs/ca-certificates.crt`。板端应提供自己的可信 CA 文件。业务鉴权头只在 TLS 握手验证完成后发送。无跳过证书校验选项。URL userinfo、CRLF、受保护的握手头覆盖被拒绝。
 
@@ -82,19 +82,21 @@ WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PE
 
 | 程序/脚本 | 用途 |
 | --- | --- |
-| `ep2p_echo offer/answer` | 两端复制 SDP，可靠 DataChannel 互通 |
+| `litewebrtc_p2p_echo offer/answer` | 两端复制 SDP，可靠 DataChannel 互通 |
 | `data_bulk [块数]` | 同进程两 peer、有界发送队列、逐块内容校验；默认 2 MiB |
 | `rtp_roundtrip` | H265 Annex-B 分片到 RTP，再组帧 |
 | [`deep_eye_sim`](sim/README.md) | 同号模拟设备、合成媒体、预览/通话、每秒统计；可接测试 MQTT |
-| `lite_combined` | 合并归档同时初始化 P2P/WS |
-| `modules/ws/ews_echo URL [文本|-] [CA|-]` | WS/WSS、自定义头、接收和关闭示例 |
-| [`ews_ai_voice_probe` / `sim/ai_voice_test.py`](sim/AI_VOICE.md) | C WS/WSS 传输、合成语音、逐秒接收量、打印文本、取消后重说；本地回归和显式真实后端测试 |
+| `litewebrtc_combined` | 合并归档同时初始化 P2P/WS |
+| `modules/ws/litewebrtc_ws_echo URL [文本|-] [CA|-]` | WS/WSS、自定义头、接收和关闭示例 |
+| [`litewebrtc_ws_ai_voice_probe` / `sim/ai_voice_test.py`](sim/AI_VOICE.md) | C WS/WSS 传输、合成语音、逐秒接收量、打印文本、取消后重说；本地回归和显式真实后端测试 |
 | `tests/interop.py` | 独立 aiortc DataChannel offer/answer、32 KiB 互通；测试环境使用 requirements 文件 |
 | `modules/ws/tests/protocol.py` | 原始 socket/ssl 测试服务：分片、控制帧、畸形帧、证书拒绝、超时 |
-| `ews_unit` / `rtp_tests` | 坏输入语料、边界向量、媒体丢包恢复 |
+| `litewebrtc_ws_unit` / `rtp_tests` | 坏输入语料、边界向量、媒体丢包恢复 |
 
 GitHub Actions 配置五种构建与重复测试。验证范围和剩余限制见 `VALIDATION.md`，库与业务的边界见 `docs/ARCHITECTURE.md`。交叉编译成功不代表 ARM 真机运行通过；本地重复运行也不是长期线上稳定性保证。
 
+0.3 的公开 API 与 CMake 选项改名及迁移方式见 [`docs/MIGRATING_0_3.md`](docs/MIGRATING_0_3.md)。
+
 ## 来源和许可
 
-自有代码 MIT；依赖保留各自许可证，见 `THIRD_PARTY_LICENSES.md`。`deps/lock.json` 固定归档 SHA-256，`tools/vendor.py` 按构建白名单保留源码；`--cache-dir` 可使用固定归档离线复现。普通构建不下载依赖。旧 `easy_p2p` / `easy_ws` 项目保留为迁移来源，不是本工程的编译或运行依赖。
+自有代码 MIT；依赖保留各自许可证，见 `THIRD_PARTY_LICENSES.md`。`deps/lock.json` 固定归档 SHA-256，`tools/vendor.py` 按构建白名单保留源码；`--cache-dir` 可使用固定归档离线复现。普通构建不下载依赖。

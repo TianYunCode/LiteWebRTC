@@ -11,20 +11,20 @@
 #include <strings.h>
 #include <sys/random.h>
 
-int ews_random(void *out, size_t size)
+int litewebrtc_ws_random(void *out, size_t size)
 {
     unsigned char *dest = out;
     while (size) {
         ssize_t n = getrandom(dest, size, 0);
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return EWS_SYSTEM;
+        if (n <= 0) return LITEWEBRTC_WS_SYSTEM;
         dest += n;
         size -= (size_t)n;
     }
     return 0;
 }
 
-int ews_utf8(const unsigned char *s, size_t n)
+int litewebrtc_ws_utf8(const unsigned char *s, size_t n)
 {
     while (n) {
         unsigned a = *s++, need, min = 128, max = 191;
@@ -65,65 +65,65 @@ static int value(const char *s)
     return 1;
 }
 
-static int add(ews *w, const char *fmt, ...)
+static int add(litewebrtc_ws *w, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    int n = vsnprintf(w->http + w->http_size, EWS_HTTP_LIMIT - w->http_size, fmt, ap);
+    int n = vsnprintf(w->http + w->http_size, LITEWEBRTC_WS_HTTP_LIMIT - w->http_size, fmt, ap);
     va_end(ap);
-    if (n < 0 || (size_t)n >= EWS_HTTP_LIMIT - w->http_size) return EWS_TOO_LARGE;
+    if (n < 0 || (size_t)n >= LITEWEBRTC_WS_HTTP_LIMIT - w->http_size) return LITEWEBRTC_WS_TOO_LARGE;
     w->http_size += (size_t)n;
     return 0;
 }
 
-static int url(ews *w, const char *s, const char **target)
+static int url(litewebrtc_ws *w, const char *s, const char **target)
 {
-    if (!s || strnlen(s, EWS_MAX_URL) >= EWS_MAX_URL) return EWS_INVALID;
+    if (!s || strnlen(s, LITEWEBRTC_WS_MAX_URL) >= LITEWEBRTC_WS_MAX_URL) return LITEWEBRTC_WS_INVALID;
     w->secure = !strncmp(s, "wss://", 6);
-    if (!w->secure && strncmp(s, "ws://", 5)) return EWS_INVALID;
+    if (!w->secure && strncmp(s, "ws://", 5)) return LITEWEBRTC_WS_INVALID;
     for (const char *p = s; *p; ++p)
-        if ((unsigned char)*p <= 32 || (unsigned char)*p >= 127 || *p == '#' || *p == '\\') return EWS_INVALID;
+        if ((unsigned char)*p <= 32 || (unsigned char)*p >= 127 || *p == '#' || *p == '\\') return LITEWEBRTC_WS_INVALID;
     s += w->secure ? 6 : 5;
     const char *end = s + strcspn(s, "/?");
     size_t n = (size_t)(end - s);
-    if (!n || n >= sizeof(w->authority) || memchr(s, '@', n)) return EWS_INVALID;
+    if (!n || n >= sizeof(w->authority) || memchr(s, '@', n)) return LITEWEBRTC_WS_INVALID;
     memcpy(w->authority, s, n);
     const char *begin = s, *limit = end, *port = NULL;
     if (*s == '[') {
         ++begin;
         limit = memchr(begin, ']', (size_t)(end - begin));
-        if (!limit || (limit + 1 != end && limit[1] != ':')) return EWS_INVALID;
+        if (!limit || (limit + 1 != end && limit[1] != ':')) return LITEWEBRTC_WS_INVALID;
         if (limit + 1 != end) port = limit + 2;
     } else {
         const char *colon = memchr(s, ':', n);
         if (colon) { limit = colon; port = colon + 1; }
     }
     n = (size_t)(limit - begin);
-    if (!n || n >= sizeof(w->host)) return EWS_INVALID;
+    if (!n || n >= sizeof(w->host)) return LITEWEBRTC_WS_INVALID;
     memcpy(w->host, begin, n);
     if (*s == '[') {
         struct in6_addr bytes;
-        if (inet_pton(AF_INET6, w->host, &bytes) != 1) return EWS_INVALID;
+        if (inet_pton(AF_INET6, w->host, &bytes) != 1) return LITEWEBRTC_WS_INVALID;
     } else if (strspn(w->host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != n) {
-        return EWS_INVALID;
+        return LITEWEBRTC_WS_INVALID;
     }
     unsigned num = w->secure ? 443u : 80u;
     if (port) {
-        if (port == end) return EWS_INVALID;
+        if (port == end) return LITEWEBRTC_WS_INVALID;
         num = 0;
         for (; port < end; ++port) {
-            if (*port < '0' || *port > '9') return EWS_INVALID;
+            if (*port < '0' || *port > '9') return LITEWEBRTC_WS_INVALID;
             num = num * 10 + (unsigned)(*port - '0');
-            if (num > 65535) return EWS_INVALID;
+            if (num > 65535) return LITEWEBRTC_WS_INVALID;
         }
-        if (!num) return EWS_INVALID;
+        if (!num) return LITEWEBRTC_WS_INVALID;
     }
     snprintf(w->port, sizeof(w->port), "%u", (unsigned)(uint16_t)num);
     *target = end;
     return 0;
 }
 
-int ews_build_request(ews *w, const ews_config *c)
+int litewebrtc_ws_build_request(litewebrtc_ws *w, const litewebrtc_ws_config *c)
 {
     static const char guid[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     const char *target;
@@ -131,32 +131,32 @@ int ews_build_request(ews *w, const ews_config *c)
     if (rc) return rc;
     if (c->subprotocol) {
         size_t n = strnlen(c->subprotocol, sizeof(w->protocol));
-        if (n >= sizeof(w->protocol) || !token(c->subprotocol)) return EWS_INVALID;
+        if (n >= sizeof(w->protocol) || !token(c->subprotocol)) return LITEWEBRTC_WS_INVALID;
         memcpy(w->protocol, c->subprotocol, n);
     }
-    if (c->header_count > EWS_MAX_HEADERS || (c->header_count && !c->headers)) return EWS_INVALID;
-    w->http = malloc(EWS_HTTP_LIMIT + 1);
-    if (!w->http) return EWS_NOMEM;
+    if (c->header_count > LITEWEBRTC_WS_MAX_HEADERS || (c->header_count && !c->headers)) return LITEWEBRTC_WS_INVALID;
+    w->http = malloc(LITEWEBRTC_WS_HTTP_LIMIT + 1);
+    if (!w->http) return LITEWEBRTC_WS_NOMEM;
     unsigned char nonce[16], key[25], joined[24 + sizeof(guid) - 1], sha[20];
     size_t n;
-    if (ews_random(nonce, sizeof(nonce)) || mbedtls_base64_encode(key, sizeof(key), &n, nonce, sizeof(nonce)))
-        return EWS_SYSTEM;
+    if (litewebrtc_ws_random(nonce, sizeof(nonce)) || mbedtls_base64_encode(key, sizeof(key), &n, nonce, sizeof(nonce)))
+        return LITEWEBRTC_WS_SYSTEM;
     memcpy(joined, key, 24);
     memcpy(joined + 24, guid, sizeof(guid) - 1);
     if (mbedtls_sha1(joined, sizeof(joined), sha) ||
         mbedtls_base64_encode((unsigned char *)w->accept, sizeof(w->accept), &n, sha, sizeof(sha)))
-        return EWS_SYSTEM;
+        return LITEWEBRTC_WS_SYSTEM;
     rc = add(w, "GET %s%s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
              "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n", *target == '/' ? "" : "/",
              target, w->authority, (char *)key);
     if (!rc && w->protocol[0]) rc = add(w, "Sec-WebSocket-Protocol: %s\r\n", w->protocol);
     for (size_t i = 0; i < c->header_count && !rc; ++i) {
         const char *k = c->headers[i].name, *v = c->headers[i].value;
-        if (!k || !v || strnlen(k, EWS_MAX_HEADER_NAME) >= EWS_MAX_HEADER_NAME ||
-            strnlen(v, EWS_MAX_HEADER_VALUE) >= EWS_MAX_HEADER_VALUE || !token(k) || !value(v) ||
+        if (!k || !v || strnlen(k, LITEWEBRTC_WS_MAX_HEADER_NAME) >= LITEWEBRTC_WS_MAX_HEADER_NAME ||
+            strnlen(v, LITEWEBRTC_WS_MAX_HEADER_VALUE) >= LITEWEBRTC_WS_MAX_HEADER_VALUE || !token(k) || !value(v) ||
             !strcasecmp(k, "Host") || !strcasecmp(k, "Connection") || !strcasecmp(k, "Upgrade") ||
             !strcasecmp(k, "Content-Length") || !strcasecmp(k, "Transfer-Encoding") ||
-            !strncasecmp(k, "Sec-WebSocket-", 14)) return EWS_INVALID;
+            !strncasecmp(k, "Sec-WebSocket-", 14)) return LITEWEBRTC_WS_INVALID;
         rc = add(w, "%s: %s\r\n", k, v);
     }
     return rc ? rc : add(w, "\r\n");
@@ -176,34 +176,34 @@ static int has_token(const char *s, const char *key)
 }
 
 /* Input contains headers only, including the final empty line. */
-int ews_parse_upgrade(ews *w)
+int litewebrtc_ws_parse_upgrade(litewebrtc_ws *w)
 {
     char *line = w->http;
     char *end = strstr(line, "\r\n");
     if (!end || end - line < 12 || strncmp(line, "HTTP/1.1 101", 12) ||
-        (end - line > 12 && line[12] != ' ')) return EWS_PROTOCOL;
+        (end - line > 12 && line[12] != ' ')) return LITEWEBRTC_WS_PROTOCOL;
     int upgrade = 0, connection = 0, accept = 0, selected = 0;
     for (line = end + 2; *line && strncmp(line, "\r\n", 2); line = end + 2) {
         end = strstr(line, "\r\n");
-        if (!end) return EWS_PROTOCOL;
+        if (!end) return LITEWEBRTC_WS_PROTOCOL;
         *end = 0;
         char *v = strchr(line, ':');
-        if (!v) return EWS_PROTOCOL;
+        if (!v) return LITEWEBRTC_WS_PROTOCOL;
         *v++ = 0;
-        if (!token(line) || !value(v)) return EWS_PROTOCOL;
+        if (!token(line) || !value(v)) return LITEWEBRTC_WS_PROTOCOL;
         while (*v == ' ' || *v == '\t') ++v;
         char *tail = end;
         while (tail > v && (tail[-1] == ' ' || tail[-1] == '\t')) *--tail = 0;
         if (!strcasecmp(line, "Upgrade")) upgrade |= has_token(v, "websocket");
         else if (!strcasecmp(line, "Connection")) connection |= has_token(v, "Upgrade");
         else if (!strcasecmp(line, "Sec-WebSocket-Accept")) {
-            if (accept || strcmp(v, w->accept)) return EWS_PROTOCOL;
+            if (accept || strcmp(v, w->accept)) return LITEWEBRTC_WS_PROTOCOL;
             accept = 1;
         } else if (!strcasecmp(line, "Sec-WebSocket-Protocol")) {
-            if (selected || !w->protocol[0] || strcmp(v, w->protocol)) return EWS_PROTOCOL;
+            if (selected || !w->protocol[0] || strcmp(v, w->protocol)) return LITEWEBRTC_WS_PROTOCOL;
             strcpy(w->selected, v);
             selected = 1;
-        } else if (!strcasecmp(line, "Sec-WebSocket-Extensions")) return EWS_PROTOCOL;
+        } else if (!strcasecmp(line, "Sec-WebSocket-Extensions")) return LITEWEBRTC_WS_PROTOCOL;
     }
-    return upgrade && connection && accept ? 0 : EWS_PROTOCOL;
+    return upgrade && connection && accept ? 0 : LITEWEBRTC_WS_PROTOCOL;
 }

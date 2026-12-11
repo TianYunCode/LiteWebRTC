@@ -1,13 +1,13 @@
-#ifndef EP2P_INTERNAL_H
-#define EP2P_INTERNAL_H
+#ifndef LITEWEBRTC_P2P_INTERNAL_H
+#define LITEWEBRTC_P2P_INTERNAL_H
 
-#include "easy_p2p.h"
+#include "litewebrtc_p2p.h"
 #include <juice/juice.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
 #include <mbedtls/ssl.h>
 #include <pthread.h>
-#if EP2P_MEDIA
+#if LITEWEBRTC_MEDIA
 #include <srtp.h>
 #endif
 
@@ -15,11 +15,11 @@
 #define SCTP_QUEUE 8
 #define MAX_LABEL 63
 #define WIRE_MTU 1400
-#define EP2P_PEER_CLOSE_NOTIFY 1
+#define LITEWEBRTC_P2P_PEER_CLOSE_NOTIFY 1
 
 typedef struct {
     size_t length;
-    uint8_t bytes[EP2P_MAX_PACKET];
+    uint8_t bytes[LITEWEBRTC_P2P_MAX_PACKET];
 } datagram;
 
 typedef struct {
@@ -27,19 +27,19 @@ typedef struct {
     unsigned state; /* 0 free, 1 pending OPEN, 2 awaiting ACK, 3 open, 4 pending ACK, 5 closing */
     unsigned reset_flags;
     char label[MAX_LABEL + 1];
-    ep2p_channel_config options;
+    litewebrtc_p2p_channel_config options;
 } data_channel;
 
-typedef struct ep2p_send_item {
-    struct ep2p_send_item *next;
+typedef struct litewebrtc_p2p_send_item {
+    struct litewebrtc_p2p_send_item *next;
     size_t size;
     uint16_t id;
     int text;
     uint8_t data[];
-} ep2p_send_item;
+} litewebrtc_p2p_send_item;
 
-struct ep2p_context {
-    ep2p_peer *peers[EP2P_MAX_PEERS];
+struct litewebrtc_p2p_context {
+    litewebrtc_p2p_peer *peers[LITEWEBRTC_P2P_MAX_PEERS];
     mbedtls_entropy_context entropy;
     mbedtls_ctr_drbg_context rng;
     mbedtls_pk_context key;
@@ -49,17 +49,17 @@ struct ep2p_context {
     int busy;
 };
 
-struct ep2p_peer {
-    ep2p_context *context;
-    ep2p_config config;
+struct litewebrtc_p2p_peer {
+    litewebrtc_p2p_context *context;
+    litewebrtc_p2p_config config;
     juice_agent_t *ice;
     pthread_mutex_t lock;
     juice_state_t ice_state;
     datagram *incoming;
     unsigned read_index, queued;
     int gathered, gathering;
-    ep2p_state state;
-    ep2p_stats stats;
+    litewebrtc_p2p_state state;
+    litewebrtc_p2p_stats stats;
     uint64_t started;
     int local_set, remote_set, offerer, client, tls_started, tls_ready;
     int negotiated_data, negotiated_media, negotiated_audio;
@@ -68,7 +68,7 @@ struct ep2p_peer {
     uint32_t remote_message_size;
     unsigned video_pt, audio_pt;
     unsigned video_receive_pt;
-    ep2p_direction video_direction, audio_direction;
+    litewebrtc_p2p_direction video_direction, audio_direction;
     char data_mid[32], video_mid[32], audio_mid[32];
     char bundle[128];
     uint8_t remote_fingerprint[32];
@@ -77,16 +77,16 @@ struct ep2p_peer {
     uint64_t flight_start;
     uint32_t flight_intermediate, flight_final;
     datagram tls_input;
-#if EP2P_DATA_CHANNEL
+#if LITEWEBRTC_DATA_CHANNEL
     struct socket *sctp;
     int registered, associated;
     uint16_t outgoing_streams;
-    data_channel channels[EP2P_MAX_CHANNELS];
+    data_channel channels[LITEWEBRTC_P2P_MAX_CHANNELS];
     datagram *outgoing;
     int was_above_low;
     uint32_t blocked_charge;
     uint32_t send_buffer, receive_buffer, buffered;
-    ep2p_send_item *send_head, *send_tail;
+    litewebrtc_p2p_send_item *send_head, *send_tail;
     unsigned out_index, out_count;
     uint8_t *partial;
     size_t partial_length;
@@ -94,7 +94,7 @@ struct ep2p_peer {
     uint16_t partial_stream;
     int discard_partial;
 #endif
-#if EP2P_MEDIA
+#if LITEWEBRTC_MEDIA
     srtp_t send_srtp, receive_srtp;
     uint8_t srtp_keys[60];
     int srtp_keys_ready;
@@ -105,24 +105,24 @@ struct ep2p_peer {
 #endif
 };
 
-uint64_t ep2p_now(void);
-void ep2p_state_change(ep2p_peer *peer, ep2p_state state, int reason);
-int ep2p_wire_send(ep2p_peer *peer, const void *data, size_t length);
-int ep2p_identity_init(ep2p_context *context);
-void ep2p_identity_free(ep2p_context *context);
-int ep2p_tls_start(ep2p_peer *peer);
-int ep2p_tls_step(ep2p_peer *peer);
-int ep2p_tls_write(ep2p_peer *peer, const uint8_t *data, size_t length);
-int ep2p_sctp_init(void);
-int ep2p_sctp_finish(void);
-void ep2p_sctp_timers(uint32_t elapsed);
-int ep2p_sctp_start(ep2p_peer *peer);
-void ep2p_sctp_stop(ep2p_peer *peer);
-int ep2p_sctp_step(ep2p_peer *peer);
-void ep2p_sctp_input(ep2p_peer *peer, const uint8_t *data, size_t size);
-int ep2p_media_init(void);
-void ep2p_media_finish(void);
-int ep2p_media_start(ep2p_peer *peer);
-void ep2p_media_stop(ep2p_peer *peer);
-void ep2p_media_input(ep2p_peer *peer, datagram *packet);
+uint64_t litewebrtc_p2p_now(void);
+void litewebrtc_p2p_state_change(litewebrtc_p2p_peer *peer, litewebrtc_p2p_state state, int reason);
+int litewebrtc_p2p_wire_send(litewebrtc_p2p_peer *peer, const void *data, size_t length);
+int litewebrtc_p2p_identity_init(litewebrtc_p2p_context *context);
+void litewebrtc_p2p_identity_free(litewebrtc_p2p_context *context);
+int litewebrtc_tls_start(litewebrtc_p2p_peer *peer);
+int litewebrtc_tls_step(litewebrtc_p2p_peer *peer);
+int litewebrtc_tls_write(litewebrtc_p2p_peer *peer, const uint8_t *data, size_t length);
+int litewebrtc_sctp_init(void);
+int litewebrtc_sctp_finish(void);
+void litewebrtc_sctp_timers(uint32_t elapsed);
+int litewebrtc_sctp_start(litewebrtc_p2p_peer *peer);
+void litewebrtc_sctp_stop(litewebrtc_p2p_peer *peer);
+int litewebrtc_sctp_step(litewebrtc_p2p_peer *peer);
+void litewebrtc_sctp_input(litewebrtc_p2p_peer *peer, const uint8_t *data, size_t size);
+int litewebrtc_p2p_media_init(void);
+void litewebrtc_p2p_media_finish(void);
+int litewebrtc_p2p_media_start(litewebrtc_p2p_peer *peer);
+void litewebrtc_p2p_media_stop(litewebrtc_p2p_peer *peer);
+void litewebrtc_p2p_media_input(litewebrtc_p2p_peer *peer, datagram *packet);
 #endif

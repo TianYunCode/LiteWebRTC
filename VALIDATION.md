@@ -24,4 +24,6 @@ AI WSS 补测：修正共享 TLS 配置缺少 SNI、SHA-384 的真实站点兼�
 
 自动化现为 7 组 CTest：新增 WS/WSS AI mock，覆盖上行流控、取消后立刻开 ASR、注入旧音频/文本和重复取消 ACK、异常 EOF 后重连及正常关闭。完整配置每组连过 3 次，ASan/UBSan/LeakSanitizer 每组通过，WS-only、P2P-only 通过，ARM 合并示例链接通过。SNI 与 SHA-384 签名链已加入本地 TLS 回归，不需要真实服务账号。线上 WSS 用两次全新系统 CA 验证会话，通过正常合成语音回复、取消→重说、Opus 解码/样点对账和干净关闭；本轮没有做无限压力或真实耳机听感评估。
 
+2026-12-11，0.3 命名迁移复验：在全新构建目录验证完整配置 7/7、WS-only 3/3、P2P-only 3/3、DataChannel-only 2/2、媒体-only 2/2，以及 ASan/UBSan/LeakSanitizer 完整配置 7/7，全部通过；ARM/uClibc 示例和合并静态库交叉编译通过。安装后的三个新头文件与单一归档由普通 C 编译器链接、运行成功；`nm` 核实 43 个公开函数均以 `litewebrtc_*` 导出，无旧 API 符号。独立 aiortc 的双向 DataChannel/32 KiB 回显，以及 H.264/H.265 预览和双向通话共五种模拟媒体场景通过，每个场景解码得到 13 张不同画面。第三方依赖没有变更。本轮使用本机 WS/WSS mock，未重复调用真实 AI 后端或操作手机。
+
 仍待验收：ARM 真机长稳、真实公网 STUN/TURN、断网/弱网/切网、浏览器媒体互通、更多独立 WSS 服务。当前 SDP 限制为每类型一条媒体轨，不支持 ICE restart 或重协商。RTP 组帧器处理顺序流和丢帧，无乱序等待队列；RTCP 工具编码 Sender Report，但库不自动调度 SR/RR 或重传。WSS 使用 TLS 1.2；代理、压缩、TLS 1.3 和服务端不在当前范围。详见 [架构与边界](docs/ARCHITECTURE.md)。
