@@ -2,7 +2,7 @@
 #include "litewebrtc_ws.h"
 #include <stdio.h>
 
-/* Link this program against the single liblitewebrtc.a archive. */
+/* Link against either liblitewebrtc.a or liblitewebrtc.so. */
 int main(void)
 {
     litewebrtc_p2p_context *ctx = NULL;
@@ -17,6 +17,6 @@ int main(void)
     if (socket) litewebrtc_ws_destroy(socket);
     int cleanup = litewebrtc_p2p_context_destroy(ctx);
     if (rc || cleanup) return 1;
-    puts("P2P and WS initialized from one archive");
+    puts("P2P and WS initialized from one library");
     return 0;
 }

@@ -30,9 +30,11 @@
 | `easy_p2p`, `easy_ws` | `litewebrtc_p2p`, `litewebrtc_ws` |
 | `lite_tls` | `litewebrtc_tls` |
 
-面向下游的 CMake 别名仍为 `LiteWebRTC::p2p` 和 `LiteWebRTC::ws`。合并静态库仍安装为 `liblitewebrtc.a`；公共头文件安装在 `include/litewebrtc/`。WS AI voice probe 的凭据环境变量现为 `LITEWEBRTC_WS_BEARER`。
+面向下游的 CMake 别名仍为 `LiteWebRTC::p2p` 和 `LiteWebRTC::ws`。合并静态库安装为 `liblitewebrtc.a`，公共头文件安装在 `include/litewebrtc/`。WS AI voice probe 的凭据环境变量现为 `LITEWEBRTC_WS_BEARER`。
 
-示例程序也使用新名称：`litewebrtc_p2p_echo`、`litewebrtc_ws_echo`、`litewebrtc_ws_ai_voice_probe` 和 `litewebrtc_combined`。项目、P2P 与 WS 的版本号统一为 `0.3.0`。
+如需动态链接，在 CMake 中链接 `LiteWebRTC::shared`，或链接安装的 `liblitewebrtc.so`。该共享库从相同的裁剪静态组件构建，默认导出头文件中声明的 LiteWebRTC API，并隐藏依赖和内部符号。使用 `-DLITEWEBRTC_BUILD_SHARED=OFF` 可只构建静态归档。
+
+示例程序也使用新名称：`litewebrtc_p2p_echo`、`litewebrtc_ws_echo`、`litewebrtc_ws_ai_voice_probe` 和 `litewebrtc_combined`。命名迁移版为 `0.3.0`；新增共享库的版本为 `0.3.1`，项目、P2P 与 WS 版本号保持一致。
 
 典型 WS-only 配置示例：
 

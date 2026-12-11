@@ -6,11 +6,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [full, ws, data, media, sanitize]
+        profile: [full, ws, data, media, static, sanitize]
     steps:
       - uses: actions/checkout@v6
       - name: Install Opus runtime for voice regression
-        if: matrix.profile == 'full' || matrix.profile == 'ws' || matrix.profile == 'sanitize'
+        if: matrix.profile == 'full' || matrix.profile == 'ws' || matrix.profile == 'static' || matrix.profile == 'sanitize'
         run: sudo apt-get update && sudo apt-get install -y libopus0
       - name: Configure
         shell: bash
@@ -20,6 +20,7 @@ jobs:
             ws) args+=(-DLITEWEBRTC_P2P=OFF);;
             data) args+=(-DLITEWEBRTC_WS=OFF -DLITEWEBRTC_MEDIA=OFF);;
             media) args+=(-DLITEWEBRTC_WS=OFF -DLITEWEBRTC_DATA_CHANNEL=OFF);;
+            static) args+=(-DLITEWEBRTC_BUILD_SHARED=OFF);;
             sanitize) args+=(-DLITEWEBRTC_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie);;
           esac
           cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel "${args[@]}"

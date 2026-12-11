@@ -4,7 +4,7 @@ LiteWebRTC 的目标是 Linux 原生端通用传输工具，DeepEye 是未来使
 
 ## 共享与裁剪
 
-mbedTLS 源码只维护一份，`litewebrtc_tls` 只编译一次。构建开关决定配置宏和源码集合，静态归档合并也只纳入一次。TLS 配置宏影响公开结构大小，因此不能让同一程序把另一套不兼容 mbedTLS ABI 的头文件和静态库混用。最终集成时应统一密码库目标，而不是再链接一个系统/业务 mbedTLS。
+mbedTLS 源码只维护一份，`litewebrtc_tls` 只编译一次。构建开关决定配置宏和源码集合，静态归档合并也只纳入一次。TLS 配置宏影响其结构大小，静态链接时不能让同一程序混用另一套不兼容 mbedTLS ABI 的头文件和静态库；应统一密码库目标。合并共享库 `liblitewebrtc.so` 将所选模块和依赖一起链接，只导出 LiteWebRTC 公开 API，依赖和内部符号在 DSO 内隐藏，因此不会将内部 mbedTLS ABI 暴露给调用方。两种交付方式的 API 与裁剪选项一致。
 
 协议上下文彼此分离：P2P context 的证书/随机源与每个 WS 实例的 TLS 状态不共用可变对象；同线程 API 不等于全进程串行阻塞。WS DNS 和 CA 载入在 create 内，调用方应把初始化放在可阻塞的网络线程。P2P 内部有一个 libjuice I/O 线程，回调跨入应用前先通过有界队列。
 

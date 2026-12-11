@@ -26,4 +26,6 @@ AI WSS 补测：修正共享 TLS 配置缺少 SNI、SHA-384 的真实站点兼�
 
 2026-12-11，0.3 命名迁移复验：在全新构建目录验证完整配置 7/7、WS-only 3/3、P2P-only 3/3、DataChannel-only 2/2、媒体-only 2/2，以及 ASan/UBSan/LeakSanitizer 完整配置 7/7，全部通过；ARM/uClibc 示例和合并静态库交叉编译通过。安装后的三个新头文件与单一归档由普通 C 编译器链接、运行成功；`nm` 核实 43 个公开函数均以 `litewebrtc_*` 导出，无旧 API 符号。独立 aiortc 的双向 DataChannel/32 KiB 回显，以及 H.264/H.265 预览和双向通话共五种模拟媒体场景通过，每个场景解码得到 13 张不同画面。第三方依赖没有变更。本轮使用本机 WS/WSS mock，未重复调用真实 AI 后端或操作手机。
 
+2026-12-11，共享库验证：默认 full 构建同时交付 `liblitewebrtc.a` 和带 `SONAME liblitewebrtc.so.0` 的 `liblitewebrtc.so.0.3.1`，关闭 `LITEWEBRTC_BUILD_SHARED` 时仅交付静态归档。full 与 ASan/UBSan/LeakSanitizer 配置分别通过 12/12；WS-only 5/5、P2P-only 5/5、DataChannel-only 3/3、媒体-only 3/3、仅静态配置 7/7，全通过；ARM/uClibc 静态与共享库均编译链接成功。安装后的动态库由独立 C 程序编译、运行，导出符号表恰好包含该配置的 43 个 LiteWebRTC 公共函数，第三方和内部符号隐藏；依赖没有产生额外的动态库依赖（Linux libc/pthread 除外）。共享库版 aiortc 双向 DataChannel 互通及 H.264/H.265 模拟预览和双向通话五种场景全部通过。WS-only、P2P-only、DataChannel-only 和媒体-only 动态库分别导出 11、32、25、32 个与裁剪配置相符的公开函数。
+
 仍待验收：ARM 真机长稳、真实公网 STUN/TURN、断网/弱网/切网、浏览器媒体互通、更多独立 WSS 服务。当前 SDP 限制为每类型一条媒体轨，不支持 ICE restart 或重协商。RTP 组帧器处理顺序流和丢帧，无乱序等待队列；RTCP 工具编码 Sender Report，但库不自动调度 SR/RR 或重传。WSS 使用 TLS 1.2；代理、压缩、TLS 1.3 和服务端不在当前范围。详见 [架构与边界](docs/ARCHITECTURE.md)。

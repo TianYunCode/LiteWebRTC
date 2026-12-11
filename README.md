@@ -1,6 +1,6 @@
 # LiteWebRTC
 
-面向 Linux 嵌入式设备的模块化纯 C 通信库。一个仓库、一份 mbedTLS 源码、一个可交付静态归档；P2P、DataChannel、媒体和 WS/WSS 可以独立裁剪。业务信令、鉴权、录像协议、编解码和 UI 留给应用。当前为持续打磨中的 0.3 开发版，尚未接入深眸。
+面向 Linux 嵌入式设备的模块化纯 C 通信库。一个仓库、一份 mbedTLS 源码、可交付静态归档与共享库；P2P、DataChannel、媒体和 WS/WSS 可以独立裁剪。业务信令、鉴权、录像协议、编解码和 UI 留给应用。当前为持续打磨中的 0.3 开发版，尚未接入深眸。
 
 ## 模块
 
@@ -15,7 +15,7 @@ WS/WSS 和 P2P 共用 `litewebrtc_tls` 构建目标。WS-only 不编译 ICE、SC
 
 ## 编译与裁剪
 
-普通构建无需网络，依赖源码已固定在 `deps/`。需要 Linux、C11 编译器、CMake 3.21+、GNU ar 和系统 libc/pthread。
+普通构建无需网络，依赖源码已固定在 `deps/`。需要 Linux、C11 编译器、CMake 3.21+、GNU ar 和系统 libc/pthread。默认同时生成合并静态库 `liblitewebrtc.a` 和动态库 `liblitewebrtc.so`；两者均包含所选模块与裁剪后的依赖。若设备只需要静态库，可用 `-DLITEWEBRTC_BUILD_SHARED=OFF` 关闭动态库。
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel
@@ -30,6 +30,8 @@ cmake -S . -B build-p2p -DLITEWEBRTC_WS=OFF
 cmake -S . -B build-data -DLITEWEBRTC_WS=OFF -DLITEWEBRTC_MEDIA=OFF
 # 仅安全媒体传输
 cmake -S . -B build-media -DLITEWEBRTC_WS=OFF -DLITEWEBRTC_DATA_CHANNEL=OFF
+# 只生成静态库
+cmake -S . -B build-static -DLITEWEBRTC_BUILD_SHARED=OFF
 # 运行时内存检查
 cmake -S . -B build-san -DLITEWEBRTC_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie
 cmake --build build-san -j4
@@ -37,11 +39,20 @@ ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
   ctest --test-dir build-san --output-on-failure --repeat until-fail:5
 ```
 
-`LITEWEBRTC_EXAMPLES=OFF` 排除示例，`LITEWEBRTC_TESTS=OFF` 排除测试。两者在 `add_subdirectory()` 接入时默认关闭。CMake 下游分别链接 `LiteWebRTC::p2p` / `LiteWebRTC::ws`；静态归档用户链接 `build/liblitewebrtc.a -pthread`。`litewebrtc_combined` 示例直接使用合并归档链接两个 API，可检查没有重复 TLS 符号。
+`LITEWEBRTC_EXAMPLES=OFF` 排除示例，`LITEWEBRTC_TESTS=OFF` 排除测试。两者在 `add_subdirectory()` 接入时默认关闭。CMake 下游可分别链接 `LiteWebRTC::p2p` / `LiteWebRTC::ws`，或直接链接 `LiteWebRTC::shared`。静态归档用户链接 `build/liblitewebrtc.a -pthread`，动态库用户链接 `build/liblitewebrtc.so`（安装后可用 `-L<lib目录> -llitewebrtc`）。运行程序时需让动态链接器能找到 `.so`。`litewebrtc_combined` 示例仍用静态归档验证两个 API 不含重复 TLS 符号。
+
+独立 C 程序可这样构建并运行：
+
+```sh
+cc -Iinclude -Imodules/ws/include examples/combined.c \
+  -Lbuild -Wl,-rpath,"$PWD/build" -llitewebrtc -pthread -o build/combined_shared
+./build/combined_shared
+```
 
 ```sh
 cmake --install build --prefix "$PWD/stage"
 # stage/lib/liblitewebrtc.a
+# stage/lib/liblitewebrtc.so -> liblitewebrtc.so.0 -> liblitewebrtc.so.0.3.1
 # stage/include/litewebrtc/{litewebrtc_p2p.h,litewebrtc_rtp.h,litewebrtc_ws.h}
 
 export CROSS_COMPILE=/opt/toolchain/bin/arm-linux-uclibcgnueabihf-
@@ -99,7 +110,7 @@ WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PE
 ./build/modules/ws/litewebrtc_ws_echo URL [文本|-] [CA文件|-] [模式]
 ```
 
-GitHub Actions 配置五种构建与重复测试。验证范围和剩余限制见 `VALIDATION.md`，库与业务的边界见 `docs/ARCHITECTURE.md`。交叉编译成功不代表 ARM 真机运行通过；本地重复运行也不是长期线上稳定性保证。
+GitHub Actions 配置六种构建与重复测试，覆盖共享库和仅静态库的交付方式。验证范围和剩余限制见 `VALIDATION.md`，库与业务的边界见 `docs/ARCHITECTURE.md`。交叉编译成功不代表 ARM 真机运行通过；本地重复运行也不是长期线上稳定性保证。
 
 0.3 的公开 API 与 CMake 选项改名及迁移方式见 [`docs/MIGRATING_0_3.md`](docs/MIGRATING_0_3.md)。
 
