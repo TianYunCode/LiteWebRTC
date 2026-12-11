@@ -31,14 +31,14 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/litewebrtc_shared.c" "/* Objects are sup
 add_library(litewebrtc_shared SHARED "${CMAKE_CURRENT_BINARY_DIR}/litewebrtc_shared.c")
 add_library(LiteWebRTC::shared ALIAS litewebrtc_shared)
 set_target_properties(litewebrtc_shared PROPERTIES OUTPUT_NAME litewebrtc
-  VERSION ${PROJECT_VERSION} SOVERSION 0
+  VERSION ${PROJECT_VERSION} SOVERSION 0.4
   LINK_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/litewebrtc.map")
 target_link_libraries(litewebrtc_shared PRIVATE
   -Wl,--whole-archive ${bundle_targets} -Wl,--no-whole-archive Threads::Threads)
 target_link_options(litewebrtc_shared PRIVATE -Wl,--no-undefined
   "-Wl,--version-script=${CMAKE_CURRENT_BINARY_DIR}/litewebrtc.map")
 if(LITEWEBRTC_P2P)
-  target_include_directories(litewebrtc_shared INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_include_directories(litewebrtc_shared INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_BINARY_DIR}/generated")
   target_compile_definitions(litewebrtc_shared INTERFACE
     LITEWEBRTC_DATA_CHANNEL=$<BOOL:${LITEWEBRTC_DATA_CHANNEL}>
     LITEWEBRTC_MEDIA=$<BOOL:${LITEWEBRTC_MEDIA}>)
@@ -49,6 +49,11 @@ endif()
 
 # Run existing public-API workloads against the DSO as well as static objects.
 if(LITEWEBRTC_TESTS AND NOT CMAKE_CROSSCOMPILING)
+  if(LITEWEBRTC_P2P)
+    add_executable(codec_tests_shared tests/codecs.c)
+    target_link_libraries(codec_tests_shared PRIVATE LiteWebRTC::shared)
+    add_test(NAME shared_codecs COMMAND codec_tests_shared)
+  endif()
   if(LITEWEBRTC_WS)
     find_package(Python3 QUIET COMPONENTS Interpreter)
   endif()
@@ -59,6 +64,8 @@ if(LITEWEBRTC_TESTS AND NOT CMAKE_CROSSCOMPILING)
     set_tests_properties(shared_data_bulk PROPERTIES TIMEOUT 40)
   endif()
   if(LITEWEBRTC_P2P AND LITEWEBRTC_MEDIA)
+    add_executable(media_echo_shared examples/media_echo.c)
+    target_link_libraries(media_echo_shared PRIVATE LiteWebRTC::shared)
     add_executable(rtp_tests_shared tests/rtp.c)
     target_link_libraries(rtp_tests_shared PRIVATE LiteWebRTC::shared)
     add_test(NAME shared_rtp COMMAND rtp_tests_shared)

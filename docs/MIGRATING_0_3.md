@@ -34,7 +34,7 @@
 
 如需动态链接，在 CMake 中链接 `LiteWebRTC::shared`，或链接安装的 `liblitewebrtc.so`。该共享库从相同的裁剪静态组件构建，默认导出头文件中声明的 LiteWebRTC API，并隐藏依赖和内部符号。使用 `-DLITEWEBRTC_BUILD_SHARED=OFF` 可只构建静态归档。
 
-示例程序也使用新名称：`litewebrtc_p2p_echo`、`litewebrtc_ws_echo`、`litewebrtc_ws_ai_voice_probe` 和 `litewebrtc_combined`。命名迁移版为 `0.3.0`；新增共享库的版本为 `0.3.1`，项目、P2P 与 WS 版本号保持一致。
+示例程序也使用新名称：`litewebrtc_p2p_echo`、`litewebrtc_ws_echo`、`litewebrtc_ws_ai_voice_probe` 和 `litewebrtc_combined`。0.3 的命名迁移版为 `0.3.0`；共享库起始版本是 `0.3.1`。媒体配置和 ABI 变更见 [0.4 迁移指南](MIGRATING_0_4.md)。
 
 典型 WS-only 配置示例：
 

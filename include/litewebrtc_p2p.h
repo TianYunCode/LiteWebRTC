@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define LITEWEBRTC_P2P_VERSION "0.3.1"
+#define LITEWEBRTC_P2P_VERSION "0.4.0"
 #define LITEWEBRTC_P2P_MAX_PEERS 4
 #define LITEWEBRTC_P2P_MAX_CHANNELS 8
 #define LITEWEBRTC_P2P_DEFAULT_MAX_MESSAGE 32768 /* default receive cap; configurable per peer */
@@ -21,7 +21,20 @@ enum { LITEWEBRTC_P2P_OK=0, LITEWEBRTC_P2P_INVALID=-1, LITEWEBRTC_P2P_SYSTEM=-2,
        LITEWEBRTC_P2P_STATE=-4, LITEWEBRTC_P2P_CRYPTO=-5, LITEWEBRTC_P2P_TIMEOUT=-6, LITEWEBRTC_P2P_PROTOCOL=-7,
        LITEWEBRTC_P2P_NOMEM=-8, LITEWEBRTC_P2P_DISABLED=-9, LITEWEBRTC_P2P_TOO_LARGE=-10 };
 typedef enum { LITEWEBRTC_P2P_OFFER, LITEWEBRTC_P2P_ANSWER } litewebrtc_p2p_description_type;
-typedef enum { LITEWEBRTC_P2P_H264, LITEWEBRTC_P2P_H265, LITEWEBRTC_P2P_OPUS, LITEWEBRTC_P2P_PCMA, LITEWEBRTC_P2P_PCMU } litewebrtc_p2p_codec;
+/* Encoded-media packetization formats (no codec implementation is bundled).
+ * IDs and structure layouts do not depend on build-time feature switches. */
+typedef enum { LITEWEBRTC_P2P_H264=0, LITEWEBRTC_P2P_H265=1, LITEWEBRTC_P2P_OPUS=2,
+    LITEWEBRTC_P2P_PCMA=3, LITEWEBRTC_P2P_PCMU=4, LITEWEBRTC_P2P_VP8=5, LITEWEBRTC_P2P_G722=6,
+    LITEWEBRTC_P2P_CODEC_COUNT=7 } litewebrtc_p2p_codec;
+typedef struct {
+    const char *name; /* borrowed static string; no encoder/decoder is included */
+    uint32_t clock_rate;
+    unsigned channels; /* RTP channel count, 0 for video */
+    int video;
+} litewebrtc_p2p_codec_info;
+int litewebrtc_p2p_codec_supported(litewebrtc_p2p_codec);
+/* INVALID for unknown IDs; DISABLED for compiled-out formats; out is cleared. */
+int litewebrtc_p2p_get_codec_info(litewebrtc_p2p_codec, litewebrtc_p2p_codec_info *out);
 typedef enum { LITEWEBRTC_P2P_INACTIVE=0, LITEWEBRTC_P2P_SEND=1, LITEWEBRTC_P2P_RECEIVE=2, LITEWEBRTC_P2P_SENDRECV=3 } litewebrtc_p2p_direction;
 typedef struct {
     const char *host;
@@ -45,8 +58,8 @@ typedef struct {
     int data_channels;         /* default 1 when built */
     int media;                 /* video RTP/RTCP; default 0 */
     int audio;                 /* audio RTP/RTCP; default 0 */
-    litewebrtc_p2p_codec video_codec;     /* H264 (default) or H265 */
-    litewebrtc_p2p_codec audio_codec;     /* OPUS (default), PCMA or PCMU */
+    litewebrtc_p2p_codec video_codec;     /* singleton when video_codec_count=0 */
+    litewebrtc_p2p_codec audio_codec;     /* OPUS (default), PCMA/PCMU/G722 */
     int video_asymmetric;      /* use independent receive codec */
     litewebrtc_p2p_codec video_receive_codec;
     litewebrtc_p2p_direction video_direction, audio_direction;
@@ -58,6 +71,14 @@ typedef struct {
     void (*on_writable)(litewebrtc_p2p_peer *,void *); /* crossed low water or send AGAIN resolved */
     void (*on_channel_closed)(litewebrtc_p2p_peer *,uint16_t,void *);
     void *user;
+    /* Local preference, highest priority first; copied during peer_create.
+     * Zero count retains the singleton fields above. List mode is symmetric:
+     * only advertise formats the application can both send and receive.
+     * video_asymmetric uses singleton fields and requires video_codec_count=0.
+     * Compiled-out entries are rejected, never silently advertised. */
+    litewebrtc_p2p_codec video_codecs[LITEWEBRTC_P2P_CODEC_COUNT];
+    litewebrtc_p2p_codec audio_codecs[LITEWEBRTC_P2P_CODEC_COUNT];
+    unsigned video_codec_count, audio_codec_count;
 } litewebrtc_p2p_config;
 typedef struct {
     int ordered;       /* 1 by default */

@@ -15,10 +15,11 @@ mbedTLS 源码只维护一份，`litewebrtc_tls` 只编译一次。构建开关�
 - accepted 只表示传输层接收。业务提交、磁盘写入 ACK、断点续传、取消事务仍由应用定义。
 - RTP 工具处理 NAL 分片、扩展/填充头解析、组帧和丢失帧丢弃。时间戳、SSRC、发送节奏、解码/渲染、反馈限频由调用方控制。组帧器是单流顺序接收器，乱序等待尚未实现；应用可在前面增加可选重排器。
 - 库编码 PLI/NACK 和 Sender Report，应用调度反馈和关键帧请求。模拟器每秒发送 SR/SDES；库不自动决定周期 SR/RR、拥塞带宽估计或播放音画同步。
+- 媒体格式是已编码 RTP payload 的适配器，不是编码器/解码器。原始 RGB/NV12/PCM 到 codec 的转换由业务或 SoC 插件完成；调用方仅广告本地实际能编码/解码的格式。构建开关会移除 RTP 适配代码并生成固定 ABI 的能力头文件，动态载入者使用 capability API 查询功能。首批内置 H264/H265/VP8 与 Opus/PCMA/PCMU/G722 格式描述和分片。
 - WSS 验证 CA/主机名；应用获取和更新凭据，处理业务 ping、恢复会话、决定重试退避。协议 Ping/Pong 不等于业务任务活跃。
 
 ## 需要后续打磨的接口
 
-当前 SDP 支持 BUNDLE 中一条 video、一条 audio、一个 application，可配置媒体方向、视频收发各自的 codec/PT 和本端 SSRC；fmtp 支持仍有限，不支持重协商或 ICE restart。独立媒体互通已用模拟设备验证，替换产品媒体链还要以实际 App 和公网条件验收。
+当前 SDP 支持 BUNDLE 中一条 video、一条 audio、一个 application；应用可按偏好给出收发一致的 codec 列表，offer 中的 PT 保留到 answer 并按本地优先级选择。仍可用单一格式和非对称 H264/H265 兼容旧流程。fmtp 支持仍有限，不支持重协商或 ICE restart。内置配置均经本地测试；VP8/H264/Opus 等独立媒体互通还需按每个接入方能力矩阵验收。
 
 DataChannel 已有 reset/reopen，通道发送缓存采用 per-peer FIFO；媒体与文件并发的优先级调度、队列公平性仍需要弱网测试。RTP 工具不是完整 WebRTC media engine。WSS 当前只启用 TLS 1.2，生产部署前应按目标服务的证书链、密码套件和平台校验，TLS 1.3/代理/压缩可以独立增加，不能静默降级验证。

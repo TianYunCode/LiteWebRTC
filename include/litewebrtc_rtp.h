@@ -16,7 +16,9 @@ typedef struct {
 typedef int (*litewebrtc_rtp_emit)(const void *, size_t, void *);
 typedef void (*litewebrtc_rtp_frame)(const void *, size_t, uint32_t timestamp, void *);
 
-/* H264/H265 use Annex-B access units. Opus/G.711 use one coded payload.
+/* H264/H265 use Annex-B access units. VP8 uses an encoded frame without an
+ * IVF container header. Opus/G.711/G722 use one coded payload. G722 samples
+ * are 16 kHz but its RTP clock is 8 kHz (RFC 3551).
  * The caller supplies RTP timestamps and initial sequence/SSRC. An emit
  * error stops the frame. Previously accepted packets remain sent. */
 int litewebrtc_rtp_packetize(litewebrtc_rtp_sender *, uint32_t timestamp, const void *, size_t,

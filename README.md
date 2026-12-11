@@ -1,6 +1,6 @@
 # LiteWebRTC
 
-面向 Linux 嵌入式设备的模块化纯 C 通信库。一个仓库、一份 mbedTLS 源码、可交付静态归档与共享库；P2P、DataChannel、媒体和 WS/WSS 可以独立裁剪。业务信令、鉴权、录像协议、编解码和 UI 留给应用。当前为持续打磨中的 0.3 开发版，尚未接入深眸。
+面向 Linux 嵌入式设备的模块化纯 C 通信库。一个仓库、一份 mbedTLS 源码、可交付静态归档与共享库；P2P、DataChannel、媒体和 WS/WSS 可以独立裁剪。业务信令、鉴权、录像协议、编解码和 UI 留给应用。当前为持续打磨中的 0.4 开发版，尚未接入深眸。
 
 ## 模块
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | P2P | ICE/STUN/TURN、DTLS 1.2、证书指纹、SDP、连接状态 | 通过 MQTT/HTTP 等交换 SDP/candidate，身份鉴权、接听/挂断策略 |
 | DataChannel | DCEP、可靠/有序/部分可靠 SCTP、消息边界、发送背压、可写事件、stream reset | 控制指令、文件块、校验、业务 ACK、断点续传 |
-| 媒体 | SRTP/SRTCP 安全包传输；可选 H264/H265 RTP 分片/组帧、Opus/G711 RTP、PLI/NACK 编码工具 | 编解码、SSRC/时间戳、发送节奏、播放/音画同步、关键帧动作、反馈调度 |
+| 媒体 | SRTP/SRTCP；可裁剪的 H264/H265/VP8 与 Opus/G711/G722 RTP 格式适配、PLI/NACK 工具 | RGB/NV12/PCM 转换、编解码器、SSRC/时间戳、发送节奏、播放/音画同步、关键帧动作、反馈调度 |
 | WS | RFC6455 客户端、TLS 1.2、CA/主机名验证、文本/二进制、分片、Ping/Pong、关闭握手 | URL、鉴权头、消息格式、凭据更新、重连和业务心跳策略 |
 
 WS/WSS 和 P2P 共用 `litewebrtc_tls` 构建目标。WS-only 不编译 ICE、SCTP、SRTP 或 DTLS 服务端；P2P-only 不启用 WS 所需的 PEM、RSA 等额外 TLS 客户端特性。默认全部启用时只构建一套 mbedTLS。SHA-1 在 WebSocket upgrade 和 SRTP HMAC 中承担协议规定的用途，DTLS 证书指纹使用 SHA-256。
@@ -41,6 +41,8 @@ ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
 
 `LITEWEBRTC_EXAMPLES=OFF` 排除示例，`LITEWEBRTC_TESTS=OFF` 排除测试。两者在 `add_subdirectory()` 接入时默认关闭。CMake 下游可分别链接 `LiteWebRTC::p2p` / `LiteWebRTC::ws`，或直接链接 `LiteWebRTC::shared`。静态归档用户链接 `build/liblitewebrtc.a -pthread`，动态库用户链接 `build/liblitewebrtc.so`（安装后可用 `-L<lib目录> -llitewebrtc`）。运行程序时需让动态链接器能找到 `.so`。`litewebrtc_combined` 示例仍用静态归档验证两个 API 不含重复 TLS 符号。
 
+媒体格式使用独立的 `LITEWEBRTC_CODEC_H264/H265/VP8/OPUS/PCMA/PCMU/G722` 开关。内置预设有 `config/profiles/embedded.cmake`、`browser.cmake` 和 `vp8.cmake`；其中 embedded 只保留 H.264+Opus。用 `-C config/profiles/embedded.cmake` 加载预设，再用 `-D` 覆盖单项；无预设时启用全部已实现格式。运行时通过 `litewebrtc_p2p_codec_supported()` 和 `litewebrtc_p2p_get_codec_info()` 查询构建能力。固定容量的偏好数组放在 config 尾部；将 count 置 0 即使用单 codec 字段。详见 [媒体配置](docs/MEDIA.md)。
+
 独立 C 程序可这样构建并运行：
 
 ```sh
@@ -52,8 +54,8 @@ cc -Iinclude -Imodules/ws/include examples/combined.c \
 ```sh
 cmake --install build --prefix "$PWD/stage"
 # stage/lib/liblitewebrtc.a
-# stage/lib/liblitewebrtc.so -> liblitewebrtc.so.0 -> liblitewebrtc.so.0.3.1
-# stage/include/litewebrtc/{litewebrtc_p2p.h,litewebrtc_rtp.h,litewebrtc_ws.h}
+# stage/lib/liblitewebrtc.so -> liblitewebrtc.so.0.4 -> liblitewebrtc.so.0.4.0
+# stage/include/litewebrtc/{litewebrtc_p2p.h,litewebrtc_rtp.h,litewebrtc_ws.h,litewebrtc_features.h}
 
 export CROSS_COMPILE=/opt/toolchain/bin/arm-linux-uclibcgnueabihf-
 cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux.cmake -DLITEWEBRTC_TESTS=OFF
@@ -96,6 +98,7 @@ WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PE
 | `litewebrtc_p2p_echo offer/answer` | 两端复制 SDP，可靠 DataChannel 互通 |
 | `data_bulk [块数]` | 同进程两 peer、有界发送队列、逐块内容校验；默认 2 MiB |
 | `rtp_roundtrip` | H265 Annex-B 分片到 RTP，再组帧 |
+| `media_echo` / `media_echo_shared` | 已编码媒体 RTP 组帧后回传；配合 `tests/media_interop.py` 验证对端实际解码 |
 | [`deep_eye_sim`](sim/README.md) | 同号模拟设备、合成媒体、预览/通话、每秒统计；可接测试 MQTT |
 | `litewebrtc_combined` | 合并归档同时初始化 P2P/WS |
 | `litewebrtc_ws_echo` | WS/WSS、自定义头、接收和关闭示例；命令参数见下方 |
@@ -110,9 +113,10 @@ WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PE
 ./build/modules/ws/litewebrtc_ws_echo URL [文本|-] [CA文件|-] [模式]
 ```
 
-GitHub Actions 配置六种构建与重复测试，覆盖共享库和仅静态库的交付方式。验证范围和剩余限制见 `VALIDATION.md`，库与业务的边界见 `docs/ARCHITECTURE.md`。交叉编译成功不代表 ARM 真机运行通过；本地重复运行也不是长期线上稳定性保证。
+GitHub Actions 覆盖模块和格式裁剪配置、共享库和仅静态库的交付方式，并单独运行媒体独立对端互通。验证范围和剩余限制见 `VALIDATION.md`，库与业务的边界见 `docs/ARCHITECTURE.md`。交叉编译成功不代表 ARM 真机运行通过；本地重复运行也不是长期线上稳定性保证。
 
 0.3 的公开 API 与 CMake 选项改名及迁移方式见 [`docs/MIGRATING_0_3.md`](docs/MIGRATING_0_3.md)。
+0.4 新增格式配置及列表协商，配置结构体变更，需要重新编译调用方，详见 [`docs/MIGRATING_0_4.md`](docs/MIGRATING_0_4.md)。
 
 ## 来源和许可
 

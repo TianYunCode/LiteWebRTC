@@ -2,6 +2,7 @@
 #define LITEWEBRTC_P2P_INTERNAL_H
 
 #include "litewebrtc_p2p.h"
+#include "codec.h"
 #include <juice/juice.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
@@ -68,6 +69,8 @@ struct litewebrtc_p2p_peer {
     uint32_t remote_message_size;
     unsigned video_pt, audio_pt;
     unsigned video_receive_pt;
+    litewebrtc_p2p_codec video_codec, video_receive_codec, audio_codec;
+    uint8_t offered_video[LITEWEBRTC_P2P_CODEC_COUNT], offered_audio[LITEWEBRTC_P2P_CODEC_COUNT];
     litewebrtc_p2p_direction video_direction, audio_direction;
     char data_mid[32], video_mid[32], audio_mid[32];
     char bundle[128];

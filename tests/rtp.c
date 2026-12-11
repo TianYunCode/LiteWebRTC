@@ -31,7 +31,8 @@ static void frame(const void *data, size_t n, uint32_t ts, void *user)
 static void roundtrip(litewebrtc_p2p_codec codec)
 {
     fixture f = {0};
-    f.expected_size = codec <= LITEWEBRTC_P2P_H265 ? 7000 : 600;
+    int video = codec <= LITEWEBRTC_P2P_H265 || codec == LITEWEBRTC_P2P_VP8;
+    f.expected_size = video ? 7000 : 600;
     memset(f.expected, 0x55, f.expected_size);
     if (codec <= LITEWEBRTC_P2P_H265) {
         memcpy(f.expected, "\0\0\0\1", 4);
@@ -39,9 +40,9 @@ static void roundtrip(litewebrtc_p2p_codec codec)
         f.expected[5] = codec == LITEWEBRTC_P2P_H264 ? 0x55 : 1;
     }
     litewebrtc_rtp_sender s = {codec, 123, 65530, 96, 200};
-    if (codec >= LITEWEBRTC_P2P_OPUS) s.max_packet_size = 1200;
+    if (!video) s.max_packet_size = 1200;
     CHECK(litewebrtc_rtp_packetize(&s, 12345, f.expected, f.expected_size, collect, &f) == 0);
-    CHECK(f.count == (codec <= LITEWEBRTC_P2P_H265 ? 38u : 1u));
+    CHECK(f.count == (video ? 38u : 1u));
     litewebrtc_rtp_receiver *r;
     CHECK(litewebrtc_rtp_receiver_create(&r, codec, 96, 8192, frame, &f) == 0);
     for (unsigned i = 0; i < f.count; ++i) {
@@ -53,7 +54,7 @@ static void roundtrip(litewebrtc_p2p_codec codec)
     CHECK(litewebrtc_rtp_receiver_create(&r, codec, 96, 64, frame, &f) == 0);
     CHECK(litewebrtc_rtp_push(r, f.packet[0], f.length[0]) == LITEWEBRTC_P2P_TOO_LARGE);
     litewebrtc_rtp_receiver_destroy(r);
-    if (codec <= LITEWEBRTC_P2P_H265) {
+    if (video) {
         CHECK(litewebrtc_rtp_receiver_create(&r, codec, 96, 8192, frame, &f) == 0);
         unsigned before = f.frames;
         for (unsigned i = 0; i < f.count; ++i) if (i != 2) CHECK(litewebrtc_rtp_push(r, f.packet[i], f.length[i]) == 0);
@@ -69,6 +70,28 @@ static void roundtrip(litewebrtc_p2p_codec codec)
 static void ignore_frame(const void *p, size_t n, uint32_t ts, void *u)
 { (void)p; (void)n; (void)ts; (void)u; }
 
+static void vp8_descriptors(void)
+{
+    if (!litewebrtc_p2p_codec_supported(LITEWEBRTC_P2P_VP8)) return;
+    fixture f = {0}; memcpy(f.expected, "frame", 5); f.expected_size = 5;
+    /* X + S, all I/L/T/K flags, 15-bit PictureID, TL0PICIDX and T/K byte. */
+    uint8_t packet[] = {0x80, 0xe0, 0, 1, 0, 0, 0x30, 0x39, 0, 0, 0, 7,
+        0x90, 0xf0, 0x80, 1, 2, 3, 'f', 'r', 'a', 'm', 'e'};
+    litewebrtc_rtp_receiver *r;
+    CHECK(litewebrtc_rtp_receiver_create(&r, LITEWEBRTC_P2P_VP8, 96, 1024, frame, &f) == 0);
+    CHECK(litewebrtc_rtp_push(r, packet, sizeof(packet)) == 0 && f.frames == 1);
+    litewebrtc_rtp_receiver_destroy(r);
+    for (size_t n = 12; n < 19; ++n) {
+        CHECK(litewebrtc_rtp_receiver_create(&r, LITEWEBRTC_P2P_VP8, 96, 1024, ignore_frame, NULL) == 0);
+        CHECK(litewebrtc_rtp_push(r, packet, n) == LITEWEBRTC_P2P_PROTOCOL);
+        litewebrtc_rtp_receiver_destroy(r);
+    }
+    CHECK(litewebrtc_rtp_receiver_create(&r, LITEWEBRTC_P2P_VP8, 96, 1024, ignore_frame, NULL) == 0);
+    packet[12] = 0; /* missing first-partition start */
+    CHECK(litewebrtc_rtp_push(r, packet, sizeof(packet)) == LITEWEBRTC_P2P_PROTOCOL);
+    litewebrtc_rtp_receiver_destroy(r);
+}
+
 static void corpus(void)
 {
     fixture f = {0};
@@ -78,7 +101,9 @@ static void corpus(void)
         for (size_t j = 0; j < n; ++j) { seed = seed * 1664525 + 1013904223; input[j] = (uint8_t)(seed >> 24); }
         if (n >= 12) { input[0] = (uint8_t)(0x80 | (input[0] & 63)); input[1] = 96; }
         litewebrtc_rtp_receiver *r;
-        CHECK(litewebrtc_rtp_receiver_create(&r, i & 1 ? LITEWEBRTC_P2P_H264 : LITEWEBRTC_P2P_H265, 96, 1024, ignore_frame, &f) == 0);
+        litewebrtc_p2p_codec codec = (litewebrtc_p2p_codec)(i % LITEWEBRTC_P2P_CODEC_COUNT);
+        if (!litewebrtc_p2p_codec_supported(codec)) continue;
+        CHECK(litewebrtc_rtp_receiver_create(&r, codec, 96, 1024, ignore_frame, &f) == 0);
         (void)litewebrtc_rtp_push(r, input, n);
         litewebrtc_rtp_receiver_destroy(r);
     }
@@ -86,7 +111,15 @@ static void corpus(void)
 
 int main(void)
 {
-    for (litewebrtc_p2p_codec c = LITEWEBRTC_P2P_H264; c <= LITEWEBRTC_P2P_PCMU; ++c) roundtrip(c);
+    for (litewebrtc_p2p_codec c = LITEWEBRTC_P2P_H264; c < LITEWEBRTC_P2P_CODEC_COUNT; ++c) {
+        if (litewebrtc_p2p_codec_supported(c)) roundtrip(c);
+        else {
+            litewebrtc_rtp_receiver *r = NULL;
+            CHECK(litewebrtc_rtp_receiver_create(&r, c, 96, 1024, ignore_frame, NULL) == LITEWEBRTC_P2P_DISABLED && !r);
+            litewebrtc_rtp_sender s = {c, 1, 1, 96, 1200}; fixture f = {0};
+            CHECK(litewebrtc_rtp_packetize(&s, 0, "x", 1, collect, &f) == LITEWEBRTC_P2P_DISABLED && !f.count);
+        }
+    }
     uint8_t rtcp[64];
     CHECK(litewebrtc_rtcp_pli(rtcp, sizeof(rtcp), 1, 2) == 12);
     CHECK(!memcmp(rtcp, "\x81\xce\0\2\0\0\0\1\0\0\0\2", 12));
@@ -97,6 +130,7 @@ int main(void)
     CHECK(litewebrtc_rtcp_sr(rtcp, sizeof(rtcp), 1, 2, 3, 4, 5, 6) == 28);
     CHECK(!memcmp(rtcp, "\x80\xc8\0\6\0\0\0\1\0\0\0\2\0\0\0\3\0\0\0\4\0\0\0\5\0\0\0\6", 28));
     corpus();
-    puts("PASS H264/H265 FU roundtrip + Opus/G711 + wraparound + duplicate/loss recovery + bounds + RTCP vectors + malformed corpus");
+    vp8_descriptors();
+    puts("PASS enabled H264/H265/VP8/Opus/G711 + wraparound + duplicate/loss recovery + bounds + RTCP vectors + malformed corpus");
     return 0;
 }
