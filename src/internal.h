@@ -54,6 +54,9 @@ int litewebrtc_admission_set(unsigned, litewebrtc_p2p_peer *, const litewebrtc_p
 int litewebrtc_admission_get(unsigned, const litewebrtc_p2p_peer *, litewebrtc_p2p_datagram_admission *);
 int litewebrtc_admission_send(const litewebrtc_p2p_peer *, const void *, size_t);
 int litewebrtc_admission_busy(const litewebrtc_p2p_peer *);
+void litewebrtc_retransmit_record(litewebrtc_p2p_peer *, const void *, size_t);
+void litewebrtc_retransmit_detach(litewebrtc_p2p_peer *);
+int litewebrtc_p2p_validate_config(const litewebrtc_p2p_config *);
 
 struct litewebrtc_p2p_context {
     litewebrtc_p2p_peer *peers[LITEWEBRTC_P2P_MAX_PEERS];
@@ -95,6 +98,9 @@ struct litewebrtc_p2p_peer {
     uint32_t remote_message_size;
     unsigned video_pt, audio_pt;
     unsigned video_receive_pt;
+#if LITEWEBRTC_HAS_RTCP_TOOLS
+    unsigned feedback_video, feedback_audio, negotiated_feedback_video, negotiated_feedback_audio;
+#endif
     litewebrtc_p2p_codec video_codec, video_receive_codec, audio_codec;
     uint8_t offered_video[LITEWEBRTC_P2P_CODEC_COUNT], offered_audio[LITEWEBRTC_P2P_CODEC_COUNT];
     litewebrtc_p2p_direction video_direction, audio_direction;
@@ -125,6 +131,9 @@ struct litewebrtc_p2p_peer {
 #endif
 #if LITEWEBRTC_MEDIA
     srtp_t send_srtp, receive_srtp;
+#if LITEWEBRTC_HAS_RETRANSMIT
+    unsigned replay_window;
+#endif
     uint8_t srtp_keys[60];
     int srtp_keys_ready;
     datagram pending_media;

@@ -1,5 +1,21 @@
 # LiteWebRTC 验证记录
 
+## 0.6 恢复工具验收（2026-12-12）
+
+Linux x86_64/GCC 13.3/CMake 3.28 的最终全量可选功能配置通过 27/27；默认配置共 26 项（媒体修复组合场景因开关关闭跳过），embedded 共 25 项（同样跳过组合场景）。REORDER、RTCP_TOOLS、RETRANSMIT、RECOVERY 各自独立开启的完整回归均无失败；DataChannel-only 共 9 项、WS-only 5 项、media-only 17 项无失败。无 codec 配置的重传/媒体修复按无视频能力明确跳过，未视作媒体验收。新增八组关键场景（含共享版）连续运行 5 次全部通过。
+
+最终 ASan/UBSan/LeakSanitizer 全量配置 27/27 通过；开启四个 0.6 扩展的仅静态构建 16/16 通过，其安装后的静态 consumer 与 config ABI 检查通过。
+
+新增测试覆盖 RTP 窗口、超时跳过、重复/迟到、序号回绕、2000 轮排列、RR/SR/NACK/PLI 解析、compound 截断与 12000 个畸形输入、signed loss、LSR/DLSR/RTT、NACK/PLI 冷却与背压清理。真实 ICE/DTLS/SRTP 对端在接收认证前注入确定性丢包，完成 SRTCP NACK→原密文重发→有序交付；比较重试密文字节，验证缓存淘汰、过期、重复认证拒绝，以及在显式 128 包 replay-window 下延迟超过默认 64 包窗口的丢包恢复。重建测试重新交换 SDP、验证 ICE ufrag 改变、重新开通 DataChannel 并收发新消息，旧密文缓存解绑。
+
+100 轮双 peer 建连、DataChannel 开通/消息、关闭/显式重建通过。最终一轮 Linux workload 的 wall=45,441 ms、累计 CPU=4,872 ms、peak RSS=12,576 KiB；这是整个双端测试进程含依赖的测量，未代表单设备 RAM 上限或小时/天级长稳。默认构建 config/context/peer/datagram 分别 296/1296/7240/1512 B；打开全部工具后 peer=7328 B，默认 16/8 包队列加 peer=43616 B（默认关闭工具为 43528 B）。这些是库对象容量，不包含证书、依赖堆、内核 socket 与 malloc 元数据。重排示例 8×1200 B 配置报告分配 9896 B。
+
+MinSizeRel 文件尺寸：全部可选工具静态归档 2,038,180 B、共享库 803,312 B；默认分别 2,016,220/786,384 B；embedded 分别 2,012,786/782,152 B。静态归档包含链接时可裁剪对象，不等于固件增长量；所有缓存按显式配置创建，关闭工具不会增加对应 per-peer 状态。安装后的新旧 config 声明逐字比较一致、sizeof 296 B，静态/动态独立 consumer 通过；DSO 精确导出 100 个已安装头文件声明的公共函数，SONAME 保持 `.so.0.4`，第三方/内部符号隐藏。
+
+独立 network namespace netem 再次通过抖动/2% 丢包/乱序/限速、短时黑洞恢复和持续黑洞 consent 过期，最后一场 29,919 ms 确认 ICE failure，退出清理 namespace。ARM Rockchip831/uClibc EABI5 的静态/共享库、示例和测试 workload 交叉编译通过；修正测试中的 timespec_get 和 uClibc 时间字段格式兼容问题，未在 ARM 真机执行。第三方依赖及 DeepEye 均未修改，手机、真实 AI 和独立高成本媒体互通本轮未重复运行。
+
+原地 ICE restart/同会话重协商暂放：当前 libjuice 公开 API 无 restart，交付的是显式完整 peer 重建；公网 ICE/TURN 按用户要求暂放。ARM 真机 RAM/CPU/真实切网与长稳等待目标板环境。机制、配置、限制和重复运行命令见 [0.6 工具说明](docs/RESILIENCE_0_6.md)。
+
 ## 0.5 可靠性工具复验（2026-12-11）
 
 本轮在 Linux x86_64（GCC 13.3、CMake 3.28）使用全新构建目录复验了全量可选功能、embedded、仅静态、WS-only、DataChannel-only、media-only、无 codec、diagnostics-only 和 RTP-TX-only 配置。三个新增工具在正常构建和 embedded preset 中默认关闭；全量配置通过显式选项启用它们。各配置的 CTest 均为 100% 通过；全量配置为 19/19，RTP-TX-only 关键回归为 3/3。全量配置同时生成 `liblitewebrtc.a` 和 `liblitewebrtc.so.0.5.0`，符号 SONAME 保持 `liblitewebrtc.so.0.4`；安装后的普通 C consumer 分别静态链接和动态载入运行成功，`sizeof(litewebrtc_p2p_config)` 为 296 B。DSO 导出 59 个 `litewebrtc_*` 公共函数，未导出 libjuice、mbedTLS、libSRTP、usrsctp 或旧 `easy_*` 符号。MinSizeRel 全量构建静态归档为 2,005,784 B、共享库为 784,184 B；embedded preset 分别为 1,994,406 B、779,680 B。

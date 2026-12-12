@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "litewebrtc_rtcp.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -25,6 +26,9 @@ typedef struct {
     uint8_t listed[4][128];
     uint8_t mapping[4][128], fmtp_bad[4][128], mapped[4][128], h264_mode1[4][128];
     litewebrtc_p2p_codec selected[4], video_receive_codec;
+#if LITEWEBRTC_HAS_RTCP_TOOLS
+    uint8_t feedback[4][128], feedback_wild[4], reduced[4];
+#endif
 } description;
 
 static int append(char *out, size_t size, size_t *used, const char *format, ...)
@@ -178,6 +182,19 @@ static int parse(const char *sdp, const litewebrtc_p2p_config *config, descripti
             rc = number(line + 19, &desc->message_size);
         } else if (!strcmp(line, "a=rtcp-mux") && desc->current >= VIDEO) {
             desc->rtcp_mux[desc->current] = 1;
+#if LITEWEBRTC_HAS_RTCP_TOOLS
+        } else if (!strcmp(line, "a=rtcp-rsize") && desc->current >= VIDEO) {
+            desc->reduced[desc->current] = LITEWEBRTC_FEEDBACK_REDUCED_SIZE;
+        } else if (!strncmp(line, "a=rtcp-fb:", 10) && desc->current >= VIDEO) {
+            char pt_text[8], name[32], arg[32]={0}, extra; unsigned pt=0, flag=0;
+            int fields=sscanf(line+10,"%7s %31s %31s %c",pt_text,name,arg,&extra);
+            if(fields<2 || (strcmp(pt_text,"*") && (number(pt_text,&pt) || pt>127 || !desc->listed[desc->current][pt])))
+                return LITEWEBRTC_P2P_PROTOCOL;
+            if(!strcmp(name,"nack") && fields==2)flag=LITEWEBRTC_FEEDBACK_NACK;
+            else if(!strcmp(name,"nack") && fields==3 && !strcmp(arg,"pli"))flag=LITEWEBRTC_FEEDBACK_PLI;
+            if(!strcmp(pt_text,"*"))desc->feedback_wild[desc->current]|=(uint8_t)flag;
+            else desc->feedback[desc->current][pt]|=(uint8_t)flag;
+#endif
         } else if (!strncmp(line, "a=", 2)) {
             for (unsigned i = 0; i <= LITEWEBRTC_P2P_SENDRECV; ++i) {
                 if (!strcmp(line + 2, direction_name[i])) {
@@ -390,6 +407,16 @@ int litewebrtc_p2p_set_remote_description(litewebrtc_p2p_peer *p, litewebrtc_p2p
                 p->offered_audio[desc.selected[AUDIO]] != desc.payload[AUDIO] + 1)))
             return LITEWEBRTC_P2P_PROTOCOL;
     }
+#if LITEWEBRTC_HAS_RTCP_TOOLS
+    unsigned video_pt=desc.payload_found[VIDEO]?desc.payload[VIDEO]:desc.video_receive_pt;
+    unsigned video_rx_pt=desc.video_receive_found?desc.video_receive_pt:video_pt;
+    unsigned video_feedback=(desc.feedback[VIDEO][video_pt]|desc.feedback_wild[VIDEO]) &
+                            (desc.feedback[VIDEO][video_rx_pt]|desc.feedback_wild[VIDEO]);
+    video_feedback|=desc.reduced[VIDEO];
+    unsigned audio_feedback=desc.feedback[AUDIO][desc.payload[AUDIO]]|desc.feedback_wild[AUDIO]|desc.reduced[AUDIO];
+    if(type==LITEWEBRTC_P2P_ANSWER && ((video_feedback&~p->feedback_video) || (audio_feedback&~p->feedback_audio)))
+        return LITEWEBRTC_P2P_PROTOCOL;
+#endif
     char ice[JUICE_MAX_SDP_STRING_LEN];
     size_t used = 0;
     if (append(ice, sizeof(ice), &used, "a=ice-ufrag:%s\r\na=ice-pwd:%s\r\n%s",
@@ -410,6 +437,10 @@ int litewebrtc_p2p_set_remote_description(litewebrtc_p2p_peer *p, litewebrtc_p2p
     p->video_direction = (litewebrtc_p2p_direction)video_direction;
     p->audio_direction = (litewebrtc_p2p_direction)audio_direction;
     p->audio_pt = desc.payload[AUDIO];
+#if LITEWEBRTC_HAS_RTCP_TOOLS
+    p->negotiated_feedback_video=video_feedback&p->feedback_video;
+    p->negotiated_feedback_audio=audio_feedback&p->feedback_audio;
+#endif
     if (video) {
         p->video_codec = desc.payload_found[VIDEO] ? desc.selected[VIDEO] : desc.video_receive_codec;
         p->video_receive_codec = desc.video_receive_found ? desc.video_receive_codec : p->video_codec;
@@ -508,7 +539,18 @@ int litewebrtc_p2p_get_local_description(litewebrtc_p2p_peer *p, litewebrtc_p2p_
             for (unsigned k = 0; !rc && k < n; ++k) {
                 if (is_audio) rc = append(out, size, &used, "a=rtpmap:%u %s\r\n", pts[k], litewebrtc_codec_rtpmap(list[k]));
                 else rc = write_video_codec(out, size, &used, list[k], pts[k]);
+#if LITEWEBRTC_HAS_RTCP_TOOLS
+                unsigned fb=type==LITEWEBRTC_P2P_OFFER ? (is_audio?p->feedback_audio:p->feedback_video) :
+                    (is_audio?p->negotiated_feedback_audio:p->negotiated_feedback_video);
+                if(!rc && (fb&LITEWEBRTC_FEEDBACK_NACK))rc=append(out,size,&used,"a=rtcp-fb:%u nack\r\n",pts[k]);
+                if(!rc && (fb&LITEWEBRTC_FEEDBACK_PLI))rc=append(out,size,&used,"a=rtcp-fb:%u nack pli\r\n",pts[k]);
+#endif
             }
+#if LITEWEBRTC_HAS_RTCP_TOOLS
+            unsigned fb=type==LITEWEBRTC_P2P_OFFER ? (is_audio?p->feedback_audio:p->feedback_video) :
+                (is_audio?p->negotiated_feedback_audio:p->negotiated_feedback_video);
+            if(!rc && (fb&LITEWEBRTC_FEEDBACK_REDUCED_SIZE))rc=append(out,size,&used,"a=rtcp-rsize\r\n");
+#endif
             uint32_t ssrc = is_audio ? p->config.audio_ssrc : p->config.video_ssrc;
             if (!rc && (dir & LITEWEBRTC_P2P_SEND) && ssrc)
                 rc = append(out, size, &used, "a=ssrc:%u cname:litewebrtc\r\n", ssrc);

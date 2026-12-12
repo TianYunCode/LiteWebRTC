@@ -1,6 +1,6 @@
 # LiteWebRTC
 
-面向 Linux 嵌入式设备的模块化纯 C 通信库。一个仓库、一份 mbedTLS 源码、可交付静态归档与共享库；P2P、DataChannel、媒体和 WS/WSS 可以独立裁剪。业务信令、鉴权、录像协议、编解码和 UI 留给应用。当前为持续打磨中的 0.5 开发版，尚未接入深眸。
+面向 Linux 嵌入式设备的模块化纯 C 通信库。一个仓库、一份 mbedTLS 源码、可交付静态归档与共享库；P2P、DataChannel、媒体和 WS/WSS 可以独立裁剪。业务信令、鉴权、录像协议、编解码和 UI 留给应用。当前为持续打磨中的 0.6 开发版，尚未接入深眸。
 
 ## 模块
 
@@ -45,6 +45,8 @@ ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
 
 `LITEWEBRTC_RTP_TX` 单帧续传器、`LITEWEBRTC_DIAGNOSTICS` 轻量诊断和 `LITEWEBRTC_DATAGRAM_ADMISSION` 准入回调默认均为 OFF，按需求独立启用。续传器借用帧内存、不复制整帧；应用设置每次发包预算、TTL 并决定取消策略；TTL 仅在下一次 pump 检查，使用下层缓存的发送回调必须设置同步 discard hook。诊断关闭时不增加每个 peer 的计数状态。使用方式与真实 netem 弱网测试见 [0.5 可靠性工具](docs/RELIABILITY_0_5.md)。
 
+0.6 的 `LITEWEBRTC_REORDER/RTCP_TOOLS/RETRANSMIT/RECOVERY` 也默认 OFF，分别提供有界 RTP 重排、RR/SR/NACK/PLI 解析与限频反馈、原 SRTP 密文缓存重发、显式完整会话重建。窗口、等待、缓存期限、反馈间隔由应用设置，不增加自动调度线程；资源容量查询不依赖诊断模块。配置、示例、内存和限制见 [0.6 恢复工具](docs/RESILIENCE_0_6.md)。
+
 独立 C 程序可这样构建并运行：
 
 ```sh
@@ -56,9 +58,10 @@ cc -Iinclude -Imodules/ws/include examples/combined.c \
 ```sh
 cmake --install build --prefix "$PWD/stage"
 # stage/lib/liblitewebrtc.a
-# stage/lib/liblitewebrtc.so -> liblitewebrtc.so.0.4 -> liblitewebrtc.so.0.5.0
+# stage/lib/liblitewebrtc.so -> liblitewebrtc.so.0.4 -> liblitewebrtc.so.0.6.0
 # stage/include/litewebrtc/{litewebrtc_p2p.h,litewebrtc_rtp.h,litewebrtc_ws.h,litewebrtc_features.h}
 # stage/include/litewebrtc/{litewebrtc_diagnostics.h,litewebrtc_rtp_tx.h}
+# stage/include/litewebrtc/{litewebrtc_reorder.h,litewebrtc_rtcp.h,litewebrtc_retransmit.h,litewebrtc_recovery.h,litewebrtc_resources.h}
 
 export CROSS_COMPILE=/opt/toolchain/bin/arm-linux-uclibcgnueabihf-
 cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux.cmake -DLITEWEBRTC_TESTS=OFF
@@ -103,6 +106,9 @@ WSS 默认严格验证证书链、有效期和主机名；`ca_file` 可提供 PE
 | `rtp_roundtrip` | H265 Annex-B 分片到 RTP，再组帧 |
 | `media_echo` / `media_echo_shared` | 已编码媒体 RTP 组帧后回传；配合 `tests/media_interop.py` 验证对端实际解码 |
 | `reliability_tests` / `tests/netem.py` | 确定性背压、生命周期、有界 DataChannel；隔离命名空间的弱网回归 |
+| `rtp_resilience` / `media_repair_tests` | 公开 API 组合示例；真实 SRTP 丢包、NACK、缓存重发、重排和重建测试 |
+| `recovery_tests [轮数]` / `tests/resources.py` | 显式重建、DataChannel 重新开通、CPU/峰值 RSS 与容量统计 |
+| `tests/abi.py 安装目录` | 0.4 config ABI、安装消费者、精确 DSO 导出及 SONAME |
 | [`deep_eye_sim`](sim/README.md) | 同号模拟设备、合成媒体、预览/通话、每秒统计；可接测试 MQTT |
 | `litewebrtc_combined` | 合并归档同时初始化 P2P/WS |
 | `litewebrtc_ws_echo` | WS/WSS、自定义头、接收和关闭示例；命令参数见下方 |
@@ -122,6 +128,7 @@ GitHub Actions 覆盖模块和格式裁剪配置、共享库和仅静态库的�
 0.3 的公开 API 与 CMake 选项改名及迁移方式见 [`docs/MIGRATING_0_3.md`](docs/MIGRATING_0_3.md)。
 0.4 新增格式配置及列表协商，配置结构体变更，需要重新编译调用方，详见 [`docs/MIGRATING_0_4.md`](docs/MIGRATING_0_4.md)。
 0.5 增加可选工具和独立 admission set/get API；既有 config ABI 与 `.so.0.4` 保持，详见 [可靠性说明](docs/RELIABILITY_0_5.md)。
+0.6 增加可选 RTP/RTCP 恢复工具和资源查询，继续保持既有 config ABI；full rebuild 不等于原地 ICE restart，详见 [恢复工具](docs/RESILIENCE_0_6.md)。
 
 ## 来源和许可
 

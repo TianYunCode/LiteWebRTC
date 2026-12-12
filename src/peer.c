@@ -164,20 +164,15 @@ void litewebrtc_p2p_config_init(litewebrtc_p2p_config *config)
     }
 }
 
-int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer **out, const litewebrtc_p2p_config *config)
+int litewebrtc_p2p_validate_config(const litewebrtc_p2p_config *config)
 {
-    if (!out)
-        return LITEWEBRTC_P2P_INVALID;
-    *out = NULL;
-    if (!ctx || !config || config->turn_count > 2 ||
+    if (!config || config->turn_count > 2 ||
         (!config->data_channels && !config->media && !config->audio) ||
         (config->port_end && config->port_end < config->port_begin) ||
         (unsigned)config->video_direction > LITEWEBRTC_P2P_SENDRECV || (unsigned)config->audio_direction > LITEWEBRTC_P2P_SENDRECV)
         return LITEWEBRTC_P2P_INVALID;
     int codec_rc = litewebrtc_codec_validate(config);
     if (codec_rc) return codec_rc;
-    if (ctx->busy)
-        return LITEWEBRTC_P2P_STATE;
     if (!config->max_message_size || config->max_message_size > 16u*1024u*1024u ||
         config->sctp_send_buffer < 4096 || config->sctp_send_buffer > 64u*1024u*1024u ||
         config->sctp_recv_buffer < config->max_message_size || config->sctp_recv_buffer > 64u*1024u*1024u ||
@@ -188,6 +183,20 @@ int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer 
         return LITEWEBRTC_P2P_INVALID;
     if ((config->data_channels && !LITEWEBRTC_DATA_CHANNEL) || ((config->media || config->audio) && !LITEWEBRTC_MEDIA))
         return LITEWEBRTC_P2P_DISABLED;
+    for (unsigned i = 0; i < config->turn_count; ++i)
+        if (!config->turn[i].host || !config->turn[i].username || !config->turn[i].password)
+            return LITEWEBRTC_P2P_INVALID;
+    return 0;
+}
+
+int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer **out, const litewebrtc_p2p_config *config)
+{
+    if (!out) return LITEWEBRTC_P2P_INVALID;
+    *out = NULL;
+    if (!ctx) return LITEWEBRTC_P2P_INVALID;
+    int config_rc = litewebrtc_p2p_validate_config(config);
+    if (config_rc) return config_rc;
+    if (ctx->busy) return LITEWEBRTC_P2P_STATE;
     unsigned index = 0;
     while (index < LITEWEBRTC_P2P_MAX_PEERS && ctx->peers[index])
         ++index;
@@ -211,6 +220,9 @@ int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer 
     p->video_codec = config->video_codec;
     p->video_receive_codec = config->video_asymmetric ? config->video_receive_codec : config->video_codec;
     p->audio_codec = config->audio_codec;
+#if LITEWEBRTC_MEDIA && LITEWEBRTC_HAS_RETRANSMIT
+    p->replay_window=64;
+#endif
     p->incoming = calloc(config->incoming_queue_packets, sizeof(datagram));
 #if LITEWEBRTC_DATA_CHANNEL
     p->outgoing = calloc(config->outgoing_queue_packets, sizeof(datagram));
@@ -274,6 +286,9 @@ int litewebrtc_p2p_peer_create(litewebrtc_p2p_context *ctx, litewebrtc_p2p_peer 
 
 static void stop(litewebrtc_p2p_peer *p)
 {
+#if LITEWEBRTC_HAS_RETRANSMIT
+    litewebrtc_retransmit_detach(p);
+#endif
     litewebrtc_sctp_stop(p);
     litewebrtc_p2p_media_stop(p);
     if (p->ice) {

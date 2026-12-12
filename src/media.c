@@ -14,14 +14,35 @@ void litewebrtc_p2p_media_finish(void)
     (void)srtp_shutdown();
 }
 
-static int setup(srtp_t *session, uint8_t key[30], srtp_ssrc_type_t direction)
+int litewebrtc_p2p_set_srtp_replay_window(litewebrtc_p2p_peer *p,unsigned packets)
+{
+#if LITEWEBRTC_HAS_RETRANSMIT
+    if(!p || packets<64 || packets>4096)return LITEWEBRTC_P2P_INVALID;
+    if(p->context->busy || litewebrtc_admission_busy(p) || !p->ice || p->state!=LITEWEBRTC_P2P_NEW || p->gathering || p->local_set || p->remote_set)
+        return LITEWEBRTC_P2P_STATE;
+    p->replay_window=packets;return 0;
+#else
+    (void)p;(void)packets;return LITEWEBRTC_P2P_DISABLED;
+#endif
+}
+int litewebrtc_p2p_get_srtp_replay_window(const litewebrtc_p2p_peer *p,unsigned *packets)
+{
+    if(!p || !packets)return LITEWEBRTC_P2P_INVALID;
+#if LITEWEBRTC_HAS_RETRANSMIT
+    *packets=p->replay_window?p->replay_window:64;return 0;
+#else
+    *packets=64;return LITEWEBRTC_P2P_DISABLED;
+#endif
+}
+
+static int setup(srtp_t *session, uint8_t key[30], srtp_ssrc_type_t direction, unsigned window)
 {
     srtp_policy_t policy = {0};
     srtp_crypto_policy_set_aes_cm_128_hmac_sha1_80(&policy.rtp);
     srtp_crypto_policy_set_aes_cm_128_hmac_sha1_80(&policy.rtcp);
     policy.ssrc.type = direction;
     policy.key = key;
-    policy.window_size = 64;
+    policy.window_size = window;
     return srtp_create(session, &policy) == srtp_err_status_ok ? 0 : LITEWEBRTC_P2P_CRYPTO;
 }
 
@@ -38,9 +59,13 @@ int litewebrtc_p2p_media_start(litewebrtc_p2p_peer *p)
     memcpy(server, material + 16, 16);
     memcpy(client + 16, material + 32, 14);
     memcpy(server + 16, material + 46, 14);
-    int rc = setup(&p->send_srtp, p->client ? client : server, ssrc_any_outbound);
+    unsigned window=64;
+#if LITEWEBRTC_HAS_RETRANSMIT
+    if(p->replay_window)window=p->replay_window;
+#endif
+    int rc = setup(&p->send_srtp, p->client ? client : server, ssrc_any_outbound, window);
     if (!rc)
-        rc = setup(&p->receive_srtp, p->client ? server : client, ssrc_any_inbound);
+        rc = setup(&p->receive_srtp, p->client ? server : client, ssrc_any_inbound, window);
     mbedtls_platform_zeroize(p->srtp_keys, sizeof(p->srtp_keys));
     p->srtp_keys_ready = 0;
     mbedtls_platform_zeroize(client, sizeof(client));
@@ -84,7 +109,12 @@ int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *p, int rtcp, const void *dat
             memcmp(p->pending_plain, data, size))
             return LITEWEBRTC_P2P_AGAIN;
         int pending_rc = litewebrtc_p2p_wire_send(p, p->pending_media.bytes, p->pending_media.length);
-        if (!pending_rc) { DIAG(p, ++p->diagnostics.media_packets_sent); }
+        if (!pending_rc) {
+            DIAG(p, ++p->diagnostics.media_packets_sent);
+#if LITEWEBRTC_HAS_RETRANSMIT
+            if (!rtcp) litewebrtc_retransmit_record(p, p->pending_media.bytes, p->pending_media.length);
+#endif
+        }
         if (pending_rc != LITEWEBRTC_P2P_AGAIN)
             p->pending_media.length = p->pending_plain_size = 0;
         return pending_rc;
@@ -100,6 +130,9 @@ int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *p, int rtcp, const void *dat
     }
     int result = litewebrtc_p2p_wire_send(p, buffer, (size_t)length);
     if (!result) { DIAG(p, ++p->diagnostics.media_packets_sent); }
+#if LITEWEBRTC_HAS_RETRANSMIT
+    if (!result && !rtcp) litewebrtc_retransmit_record(p, buffer, (size_t)length);
+#endif
     if (result == LITEWEBRTC_P2P_AGAIN) {
         p->pending_media.length = (size_t)length;
         memcpy(p->pending_media.bytes, buffer, (size_t)length);
@@ -151,4 +184,8 @@ int litewebrtc_p2p_send_packet(litewebrtc_p2p_peer *p, int rtcp, const void *dat
 }
 int litewebrtc_p2p_discard_pending_packet(litewebrtc_p2p_peer *p)
 { (void)p; return p ? LITEWEBRTC_P2P_DISABLED : LITEWEBRTC_P2P_INVALID; }
+int litewebrtc_p2p_set_srtp_replay_window(litewebrtc_p2p_peer *p,unsigned n)
+{(void)n;return p?LITEWEBRTC_P2P_DISABLED:LITEWEBRTC_P2P_INVALID;}
+int litewebrtc_p2p_get_srtp_replay_window(const litewebrtc_p2p_peer *p,unsigned *n)
+{if(!p || !n)return LITEWEBRTC_P2P_INVALID;*n=64;return LITEWEBRTC_P2P_DISABLED;}
 #endif

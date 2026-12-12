@@ -6,9 +6,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [full, ws, data, media, static, sanitize, embedded, browser, vp8, audio, tx, diagnostics, reliability]
+        profile: [full, ws, data, media, static, sanitize, embedded, browser, vp8, audio, tx, diagnostics, reliability, reorder, rtcp, retransmit, recovery]
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Install Opus runtime for voice regression
         run: sudo apt-get update && sudo apt-get install -y libopus0
       - name: Configure
@@ -24,8 +26,13 @@ jobs:
             audio) args+=(-DLITEWEBRTC_CODEC_H264=OFF -DLITEWEBRTC_CODEC_H265=OFF -DLITEWEBRTC_CODEC_VP8=OFF -DLITEWEBRTC_CODEC_OPUS=OFF);;
             tx) args+=(-DLITEWEBRTC_RTP_TX=ON);;
             diagnostics) args+=(-DLITEWEBRTC_DIAGNOSTICS=ON);;
-            reliability) args+=(-DLITEWEBRTC_RTP_TX=ON -DLITEWEBRTC_DIAGNOSTICS=ON -DLITEWEBRTC_DATAGRAM_ADMISSION=ON);;
-            sanitize) args+=(-DLITEWEBRTC_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie -DLITEWEBRTC_RTP_TX=ON -DLITEWEBRTC_DIAGNOSTICS=ON -DLITEWEBRTC_DATAGRAM_ADMISSION=ON);;
+            reorder) args+=(-DLITEWEBRTC_REORDER=ON);;
+            rtcp) args+=(-DLITEWEBRTC_RTCP_TOOLS=ON);;
+            retransmit) args+=(-DLITEWEBRTC_RETRANSMIT=ON);;
+            recovery) args+=(-DLITEWEBRTC_RECOVERY=ON);;
+            reliability|sanitize)
+              args+=(-DLITEWEBRTC_RTP_TX=ON -DLITEWEBRTC_DIAGNOSTICS=ON -DLITEWEBRTC_DATAGRAM_ADMISSION=ON -DLITEWEBRTC_REORDER=ON -DLITEWEBRTC_RTCP_TOOLS=ON -DLITEWEBRTC_RETRANSMIT=ON -DLITEWEBRTC_RECOVERY=ON)
+              if [ '${{ matrix.profile }}' = sanitize ]; then args+=(-DLITEWEBRTC_SANITIZE=ON -DCMAKE_EXE_LINKER_FLAGS=-no-pie); fi;;
           esac
           cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel "${args[@]}"
       - run: cmake --build build -j2
@@ -41,6 +48,11 @@ jobs:
           /tmp/litewebrtc-interop/bin/pip install -r tests/requirements-interop.txt
           /tmp/litewebrtc-interop/bin/python tests/media_interop.py build/media_echo
           /tmp/litewebrtc-interop/bin/python tests/media_interop.py build/media_echo_shared
+      - name: Installed ABI and consumers
+        if: matrix.profile == 'full' || matrix.profile == 'reliability' || matrix.profile == 'data' || matrix.profile == 'static'
+        run: |
+          cmake --install build --prefix "$PWD/build/stage"
+          python3 tests/abi.py build/stage
       - name: Isolated netem regression
         if: matrix.profile == 'reliability'
         run: |

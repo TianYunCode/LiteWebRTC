@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "litewebrtc_p2p.h"
 #include "litewebrtc_features.h"
 #include "litewebrtc_diagnostics.h"
@@ -14,7 +15,7 @@ static int video(litewebrtc_p2p_codec c)
 { return c == LITEWEBRTC_P2P_H264 || c == LITEWEBRTC_P2P_H265 || c == LITEWEBRTC_P2P_VP8; }
 static uint64_t now(void)
 {
-    struct timespec ts; timespec_get(&ts, TIME_UTC);
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
 }
 static void received(litewebrtc_p2p_peer *p, int rtcp, const void *data, size_t n, void *user)

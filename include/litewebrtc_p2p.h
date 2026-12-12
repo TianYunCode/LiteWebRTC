@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define LITEWEBRTC_P2P_VERSION "0.5.0"
+#define LITEWEBRTC_P2P_VERSION "0.6.0"
 #define LITEWEBRTC_P2P_MAX_PEERS 4
 #define LITEWEBRTC_P2P_MAX_CHANNELS 8
 #define LITEWEBRTC_P2P_DEFAULT_MAX_MESSAGE 32768 /* default receive cap; configurable per peer */
